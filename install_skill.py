@@ -15,6 +15,7 @@ FILES = {
     "SKILL.md": ROOT / "clients/moct/SKILL.md",
     "references/moct.md": CORE / "references/moct.md",
     "references/implementation-handoff.md": CORE / "references/implementation-handoff.md",
+    "scripts/choose_model.py": CORE / "scripts/choose_model.py",
     "scripts/lessons.py": CORE / "scripts/lessons.py",
 }
 

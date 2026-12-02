@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
 """Offline routing hint and per-chat guard for prompt handoffs."""
 
+from fnmatch import fnmatchcase
 import hashlib
 import html
 import json
 import os
 from pathlib import Path
 import re
+import stat
 import sys
 import tempfile
 import time
@@ -152,6 +154,25 @@ def is_continuation(prompt):
     return bool(isinstance(prompt, str) and CONTINUE.search(request_text(prompt)))
 
 
+def needs_model_confirmation(data_dir, model):
+    if not data_dir:
+        return False
+    file = Path(data_dir) / "confirm-models.txt"
+    try:
+        if not stat.S_ISREG(file.lstat().st_mode):
+            return True
+        with file.open(encoding="utf-8") as stream:
+            raw = stream.read(4097)
+    except (FileNotFoundError, NotADirectoryError):
+        return False
+    except (OSError, UnicodeError):
+        return True
+    patterns = [line.strip() for line in raw.splitlines() if line.strip()]
+    if len(raw) > 4096 or any(not re.fullmatch(r"[a-zA-Z0-9*/._-]{1,100}", p) for p in patterns):
+        return True
+    return bool(patterns) and (model == "unknown" or any(fnmatchcase(model, p) for p in patterns))
+
+
 def _state_path(data_dir, session_id):
     if not data_dir or not isinstance(session_id, str) or not 1 <= len(session_id) <= 200:
         return None
@@ -244,7 +265,7 @@ def review_answer(pending, message, resumed=False):
                 "Разверни замысел, шаги, предметные примеры и проверяемые результаты. "
                 "Сохрани объём, если пользователь явно задал его для самого промпта.")
     if not only_prompt and not handoff:
-        corrections.append("Кратко порекомендуй доступную модель и попроси переключить весь чат "
+        corrections.append("Назови самого дешёвого пригодного исполнителя по доступным тарифам или обозначь неизвестную цену и попроси переключить весь чат "
                            "и написать «продолжай», либо укажи, куда вставить блок в новом чате.")
     if not corrections:
         return {}
@@ -292,13 +313,26 @@ def hook(payload, data_dir=None, now=None):
     can_write = payload.get("permission_mode") != "plan" and not (
         isinstance(prompt, str) and READ_ONLY.search(prompt))
 
+    approved = False
+    if (authoring or (continuation and pending)) and needs_model_confirmation(state_dir, active_model):
+        first_line = prompt.strip().splitlines()[0].strip().casefold()
+        approved = first_line in ("moct: разрешаю текущую модель", "moct: use current model")
+        direct_continue = not authoring and first_line.rstrip(".!") in (
+            "продолжай в текущей модели", "continue in the current model")
+        if not (approved or direct_continue):
+            return {"decision": "block", "reason": (
+                f"moct: для модели {active_model} требуется подтверждение по вашему списку расходов. "
+                "Выберите бюджетную модель и повторите запрос. Для одного хода в текущей модели "
+                "повторите запрос, добавив отдельную первую строку «moct: разрешаю текущую модель». "
+                "For a one-turn override, start with the line ‘moct: use current model’.")}
+
     guard_recorded = False
     if authoring and can_write:
         text = request_text(prompt)
         guard_recorded = _write_pending(path, active_model, stamp,
                                         bool(ONLY_PROMPT.search(text)), not CUSTOM_LENGTH.search(text))
     elif continuation and pending:
-        override = bool(OVERRIDE.search(request_text(prompt)))
+        override = approved or bool(OVERRIDE.search(request_text(prompt)))
         if not override and (active_model == "unknown" or pending["author_model"] == "unknown"):
             return {"decision": "block", "reason": (
                 "moct: не удалось проверить модель чата. Переключите чат на "
@@ -327,12 +361,12 @@ def hook(payload, data_dir=None, now=None):
         f"Read the skill at {SKILL}. "
         f"The Codex hook reported the active model as {active_model}; unknown means unverified. "
         f"The per-chat handoff guard was {'recorded' if guard_recorded else 'not recorded for this turn'}; "
-        "claim a mechanical guard only if recorded. The selected author develops the concept "
+        "claim a guard only if recorded. One author develops the concept "
         "and writes the full executor prompt in this turn. For new and revised prompts aim for "
         f"8000–12000 non-whitespace characters (minimum {MIN_PROMPT_CHARS}) inside ONE fenced block. "
         "Include task-specific decisions, steps, worked examples and acceptance checks. "
         "Respect explicit prompt size limits; a short target artifact still needs a detailed prompt. "
-        "In the final answer give the block, recommend an executor, ask to switch the chat and say "
+        "In the final answer give the block, recommend the cheapest capable executor on comparable terms (disclose unknown cost), ask to switch and say "
         "continue or paste the block in a new chat, then stop. For prompt-only, omit the advice. "
         "If a hook resumes this authoring turn, repeat the full block and its advice in the LAST answer. "
         "On continuation after such a handoff use the existing prompt and check the model; "

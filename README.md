@@ -8,13 +8,19 @@
 
 1. Select your authoring model and ask moct to create a prompt. Include the outcome, audience, constraints, and relevant materials.
 2. The same model develops the concept and immediately writes a self-contained implementation prompt, including acceptance checks.
-3. It recommends an execution model based on the available catalog, required tools, task complexity, and verifiable pricing. The author finishes its response here.
+3. It recommends the lowest-cost available model that can execute the brief. If prices cannot be compared, it explains what the recommendation is based on. The author finishes its response here.
 4. Switch the entire chat to the recommended model and say **“continue”**. To work in another supported app, paste the complete task block into a new chat and attach the listed materials.
 5. The executor performs the task and checks the result against the acceptance criteria.
 
 Even a one-line request gets a detailed brief. The author aims for **8,000–12,000 non-whitespace characters** in the copyable prompt, with a default floor of **6,000**. It uses that space for creative decisions, execution steps, worked examples and observable checks. Revisions return the full updated prompt. Asking for a three-word slogan keeps the brief detailed. Asking for the prompt itself to fit 500 characters overrides the default. “Prompt only” omits the model recommendation.
 
 The authoring model consumes its own allowance. Implementation and verification consume the allowance of the model selected for those steps. Check the chat's model selector before continuing. If the recommended model is already selected, explicitly say **“continue in the current model”**.
+
+For example, a scanned price list needs an executor that can read images and produce a table. If two modes meet both requirements, moct compares the estimated cost of the whole job under your plan. A model that can only read text drops out even if it is free. The local comparison uses no model calls. If the scan itself is missing, moct identifies the missing input. A costlier model is suggested only for a specific unmet requirement. The user controls that switch.
+
+The author keeps one creative direction and gives the executor exact details to preserve, a worked example and a plausible mistake it can catch locally. To economize on authoring too, start the chat on a capable budget model. Selecting a premium author uses its allowance for that turn.
+
+In Codex, the trusted hook can also catch an expensive author before a recognized prompt request or handoff continuation reaches the model. List one model ID or wildcard per line in `confirm-models.txt` under the plugin data directory (normally `~/.codex/plugins/data/moct-moct/`). For example, `gpt-*-astra` is a personal confirmation preference. Switch and resend, or put **moct: use current model** on its own first line to allow one turn. Harness and Kimi users select the author before sending.
 
 ## Install
 

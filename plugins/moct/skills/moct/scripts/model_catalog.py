@@ -41,7 +41,12 @@ def compact_models(data):
                    and isinstance(level.get("effort"), str) and EFFORT.fullmatch(level["effort"])]
         display = model.get("display_name")
         description = model.get("description")
+        modalities = model.get("input_modalities")
+        window = model.get("context_window")
         result.append({"id": slug,
+                       "input_modalities": ([m for m in modalities if isinstance(m, str) and EFFORT.fullmatch(m)]
+                                            if isinstance(modalities, list) else None),
+                       "context_window": window if type(window) is int and window > 0 else None,
                        "display_name": display[:120] if isinstance(display, str) else slug,
                        "description": description[:500] if isinstance(description, str) else "",
                        "supported_efforts": efforts})

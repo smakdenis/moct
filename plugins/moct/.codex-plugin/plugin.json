@@ -1,7 +1,7 @@
 {
   "name": "moct",
-  "version": "1.4.0",
-  "description": "Превращает замысел в развёрнутый промпт с примерами и критериями приёмки, рекомендует исполнителя и делает паузу для смены модели. / Turns an idea into a detailed prompt with worked examples and acceptance checks, recommends an executor, and pauses for you to switch models.",
+  "version": "1.5.0",
+  "description": "Создаёт оригинальный замысел и подробный промпт с примерами и проверками. Подбирает самого дешёвого подходящего исполнителя по доступным данным о тарифе и ждёт переключения. / Develops a creative concept and a detailed brief with examples and checks. Recommends the lowest-cost capable executor when pricing is comparable, then pauses for handoff.",
   "skills": "./skills/",
   "hooks": "./hooks/hooks.json",
   "interface": {

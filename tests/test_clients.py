@@ -31,7 +31,7 @@ class ClientTests(unittest.TestCase):
             installed = self.project / folder / "skills/moct"
             self.assertTrue((installed / "SKILL.md").is_file())
             self.assertEqual((installed / "SKILL.md").read_bytes(), (ROOT / "clients/moct/SKILL.md").read_bytes())
-            for resource in ("references/moct.md", "references/implementation-handoff.md", "scripts/lessons.py"):
+            for resource in ("references/moct.md", "references/implementation-handoff.md", "scripts/lessons.py", "scripts/choose_model.py"):
                 self.assertEqual((installed / resource).read_bytes(), (CORE / resource).read_bytes())
                 self.assertEqual((ROOT / "clients/moct" / resource).read_bytes(), (CORE / resource).read_bytes())
             self.assertIn("already installed", self.install(target).stdout)
