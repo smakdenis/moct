@@ -22,13 +22,13 @@ The author keeps one creative direction and gives the executor exact details to 
 
 In Codex, the trusted hook can also catch an expensive author before a recognized prompt request or handoff continuation reaches the model. List one model ID or wildcard per line in `confirm-models.txt` under the plugin data directory (normally `~/.codex/plugins/data/moct-moct/`). For example, `gpt-*-astra` is a personal confirmation preference. Switch and resend, or put **moct: use current model** on its own first line to allow one turn. Harness and Kimi users select the author before sending.
 
-## Automatic execution in Codex
+## Execution in Codex
 
 ```text
-moct: auto — Define the report format, transform the input data, and verify the totals.
+moct, define the report format, transform the input data, and verify the totals.
 ```
 
-For work already in progress, write `moct: auto — continue from the current stage`. The chat model coordinates. Codex launches suitably priced executors on the selected models, and moct verifies each stage before proceeding. It pauses for missing inputs, necessary approval, or an unavailable route. A request to create a prompt still uses manual handoff.
+Mention moct with your task, for example `@moct continue from the current stage`. No `auto` command is needed. The previous `moct: auto — …` form remains available. The chat model coordinates. Codex can launch suitably priced executors on selected models, and moct verifies each stage before proceeding. It pauses for missing inputs, necessary approval, or an unavailable route. A request to create a prompt without implementing it still uses manual handoff. Discussing or changing the plugin itself does not launch executors.
 
 Automatic routing uses the native Codex agent tool when it supports explicit model selection. When this is unavailable, moct provides a manual handoff. DeepSeek Harness and Kimi Code use manual handoff. [Codex subagents](https://learn.chatgpt.com/docs/agent-configuration/subagents)
 
@@ -111,7 +111,7 @@ The profile stores only the short text explicitly approved for saving. Its conte
 
 ## Practical limits
 
-Model selection is manual. The trusted Codex hooks can check the selected model before a recognized continuation. A staged handoff uses the recommended model ID when it is available and allows the same model to run consecutive stages. The marker applies to the same chat and expires after seven days. The stage plan and results stay in the conversation or workspace. Check the selector yourself if Codex cannot run the hooks.
+For manual handoffs, the trusted Codex hooks can check the selected model before a recognized continuation. A staged handoff uses the recommended model ID when it is available and allows the same model to run consecutive stages. The marker applies to the same chat and expires after seven days. The stage plan and results stay in the conversation or workspace. Check the selector yourself if Codex cannot run the hooks.
 
 A trusted Codex hook can request one correction when an ordinary handoff is missing or the copyable block falls below the default floor. Harness and Kimi apply the same depth and handoff instructions through the authoring model. Generation quality and instruction following vary by model. Unknown account pricing is reported as unknown.
 

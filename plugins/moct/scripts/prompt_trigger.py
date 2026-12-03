@@ -22,7 +22,7 @@ START = r"(?:^|[.!?;:\n])\s*(?:[-*]\s*)?"
 PREFIX = (
     r"(?:(?:пожалуйста[,\s]+|давай\s+|мне\s+|нам\s+|нужно\s+|надо\s+|"
     r"хочу(?:,?\s*чтобы\s+ты)?\s+|можешь(?:\s+ли\s+ты)?\s+|"
-    r"можете(?:\s+ли\s+вы)?\s+|ты\s+|вы\s+)){0,4}"
+    r"можете(?:\s+ли\s+вы)?\s+|только\s+|лишь\s+|исключительно\s+|ты\s+|вы\s+)){0,4}"
 )
 VERB = (
     r"(?:сделай(?:те)?|сделать|сделал|напиши(?:те)?|написать|написал|"
@@ -70,6 +70,40 @@ AUTO_COMMAND = re.compile(
     r"(?:moct:[ \t]*|\$moct:moct[ \t]+)(?:авто|auto)(?:[ \t]+[—–-][ \t]+.+)?",
     re.I,
 )
+MOCT_NAME = r"(?:[$@]?moct(?::moct)?|@?мост(?:а|у|ом|е)?)"
+MOCT_MARKDOWN = re.compile(r"\[(?:@|\$)?moct\]\(plugin://moct@moct/?\)", re.I)
+LATIN_MOCT = re.compile(r"(?<![\w-])[$@]?moct(?::moct)?(?![\w-])", re.I)
+RUSSIAN_MOCT = re.compile(
+    r"(?:^|[.!?;:\n])\s*(?:пожалуйста[,\s]+)?@?мост(?:а|у|ом|е)?(?=\s|[,;:—–-]|$)"
+    r"|(?<!\w)@мост(?:а|у|ом|е)?\b"
+    r"|\b(?:через|используй|использовать|используя|примени|попроси|попросить|пусть|"
+    r"поручи|поручить|передай|с помощью|при помощи|вместе с)\s+мост(?:а|у|ом|е)?\b"
+    r"|\b(?:поручи|поручить|передай|передать|отдай)\b[^.!?\n]{0,80}\bмосту\b", re.I)
+MOCT_PREFIX = re.compile(
+    rf"^(?:пожалуйста[,\s]+|please[,\s]+)?"
+    rf"(?:(?:используй|примени|через|с помощью|при помощи|попроси|use|ask|with)\s+)?"
+    rf"{MOCT_NAME}(?:[ \t]*[,;:—–-][ \t]*|[ \t]+)(?:to\s+)?", re.I)
+MOCT_OPT_OUT = re.compile(
+    rf"(?:\bне\s+(?:используй|применяй|запускай|включай)\s+"
+    rf"(?:(?:этот\s+)?плагин\s+)?{MOCT_NAME}\b|"
+    rf"\b(?:do not|don't)\s+(?:use|run|invoke)\s+(?:the\s+)?(?:plugin\s+)?{MOCT_NAME}\b)", re.I)
+MOCT_WITHOUT = re.compile(rf"\bбез\s+(?:плагина\s+)?{MOCT_NAME}\b", re.I)
+MOCT_INLINE = re.compile(rf"\b(?:с помощью|при помощи|используя|через|using|with|via)\s+{MOCT_NAME}\b", re.I)
+MOCT_DISCUSSION = re.compile(
+    rf"^\s*(?:(?:как\s+(?:работает|устроен|установить|обновить|настроить)|"
+    rf"что\s+(?:такое|умеет|делает)|how\s+(?:does|to use))\s+(?:плагин\s+)?{MOCT_NAME}"
+    rf"|{MOCT_NAME}\s*[,;:]?\s*(?:как\s+(?:ты\s+)?работаешь|что\s+ты\s+умеешь))\s*[?.!]*\s*$", re.I)
+MOCT_INFORMATION_QUESTION = re.compile(
+    rf"^\s*(?:(?:объясни|расскажи|explain)[,\s]+)?"
+    rf"(?:как|что|почему|зачем|где|когда|какие|какой|какая|можно ли|умеет ли|"
+    rf"how|what|why|which|where|can|does)\b[^.!?\n]*{MOCT_NAME}[^.!?\n]*[?.!]*\s*$", re.I)
+MOCT_DEVELOPMENT = re.compile(
+    rf"\b(?:улучши|доработай|исправь|обнови|установи|переименуй|настрой|отключи|"
+    rf"improve|fix|update|install|rename|configure)\s+(?:сам\s+|плагин\s+|plugin\s+)?"
+    rf"{MOCT_NAME}\b", re.I)
+EXECUTE_PROMPT = re.compile(
+    r"\b(?:и\s+)?(?:сразу\s+|затем\s+|потом\s+|после\s+этого\s+)?"
+    r"(?:реализуй|выполни|исполни|воплоти|implement|execute|run)\b", re.I)
 MODEL_APPROVAL = {"moct: разрешаю текущую модель", "moct: use current model"}
 SPAWN_TOOL = re.compile(r"(?:Agent|(?:.*[._])?spawn_agent)\Z")
 READ_ONLY = re.compile(
@@ -84,6 +118,7 @@ OVERRIDE = re.compile(
     r"(?:gpt[- ]?[\d.]+[- ]?)?astra|(?:the\s+)?current\s+model)\b", re.I)
 MAX_PENDING_AGE = 7 * 24 * 60 * 60
 ONLY_PROMPT = re.compile(rf"\b(?:только|лишь|исключительно)\s+(?:сам\s+)?(?:{SHORT_RU}\s+)?промп?т\b|"
+                         rf"\b(?:только|лишь|исключительно)\s+{VERB}{MODIFIERS}\s+{NOUN}|"
                          rf"\b(?:prompt\s+only|only\s+(?:(?:a|the)\s+)?(?:{SHORT_EN}\s+)?prompt)\b", re.I)
 # Scope size requests to the prompt itself. A five-word slogan still needs a full brief.
 AMOUNT = r"(?:\d+(?:[ ,.–-]\d+)*|од(?:но|ну|ин|ной)|дв[ае]|три|пару|one|two|three)"
@@ -152,8 +187,12 @@ def request_text(prompt):
 def is_prompt_request(prompt):
     if not isinstance(prompt, str) or not prompt.strip():
         return False
-    text = request_text(prompt)
-    return any(pattern.search(text) for pattern in (EXPLICIT, RU_REQUEST, RU_NEED, EN_REQUEST))
+    text = MOCT_MARKDOWN.sub("@moct", request_text(prompt))
+    without_moct = MOCT_INLINE.sub(" ", MOCT_PREFIX.sub("", text.lstrip(), count=1))
+    return bool(EXPLICIT.search(text) or any(
+        pattern.search(candidate)
+        for candidate in (text, without_moct)
+        for pattern in (RU_REQUEST, RU_NEED, EN_REQUEST)))
 
 
 def is_continuation(prompt):
@@ -166,8 +205,27 @@ def is_auto_request(prompt):
     lines = prompt.strip().splitlines()
     if lines and lines[0].strip().casefold() in MODEL_APPROVAL:
         lines = lines[1:]
-    return bool(lines and AUTO_COMMAND.fullmatch(lines[0].strip())
-                and not ONLY_PROMPT.search(request_text(prompt)))
+    if not lines:
+        return False
+    body = "\n".join(lines)
+    text = MOCT_MARKDOWN.sub("@moct", request_text(body)).strip()
+    if not text or ONLY_PROMPT.search(text) or MOCT_OPT_OUT.search(text):
+        return False
+    without_opted_out = MOCT_WITHOUT.sub(" ", text)
+    if not (LATIN_MOCT.search(without_opted_out) or RUSSIAN_MOCT.search(without_opted_out)):
+        return False
+    without_moct = MOCT_INLINE.sub(" ", MOCT_PREFIX.sub("", text, count=1))
+    prompt_request = any(pattern.search(candidate)
+                         for candidate in (text, without_moct)
+                         for pattern in (RU_REQUEST, RU_NEED, EN_REQUEST))
+    if prompt_request and not EXECUTE_PROMPT.search(text):
+        return False
+    if AUTO_COMMAND.fullmatch(lines[0].strip()):
+        return True
+    if (MOCT_DISCUSSION.fullmatch(text) or MOCT_INFORMATION_QUESTION.fullmatch(text)
+            or MOCT_DEVELOPMENT.search(text)):
+        return False
+    return True
 
 
 def needs_model_confirmation(data_dir, model):
@@ -414,11 +472,14 @@ def hook(payload, data_dir=None, now=None):
                 recorded = _write_pending(path, active_model, stamp, False, False,
                                           phase="auto", turn_id=turn_id)
         context = (
-            f"moct: the user selected automatic execution. Read {SKILL.parent / 'references/automatic.md'}. "
+            f"moct: the user selected automatic execution by mentioning or invoking moct. "
+            f"Read {SKILL.parent / 'references/automatic.md'}. "
             f"Coordinator model reported by Codex: {active_model}. "
             f"Automatic turn recorded for the model confirmation hook: {'yes' if recorded else 'no'}. "
-            "Use exact native same-provider model routes where available. Continue through checked stages in "
-            "this turn, honoring permission mode and the user's scope. Do not review the final answer as a prompt."
+            "Confirm that the user refers to the plugin and requests execution; discussion, plugin development, "
+            "and a literal bridge are not automatic execution requests. Use exact native same-provider model "
+            "routes where available. Continue through checked stages in this turn, honoring permission mode "
+            "and the user's scope. Do not review the final answer as a prompt."
         )
         return {"hookSpecificOutput": {"hookEventName": "UserPromptSubmit", "additionalContext": context}}
 

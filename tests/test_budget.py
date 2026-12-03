@@ -1,5 +1,6 @@
 import importlib.util
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -201,6 +202,85 @@ class AutomaticExecutionTests(unittest.TestCase):
     def spawn(self, model, **changes):
         return trigger.hook({**self.base, "hook_event_name": "PreToolUse", "tool_name": "spawn_agent",
                              "tool_input": {"model": model, "fork_turns": "none"}, **changes}, self.data)
+
+    def test_natural_moct_mentions_enable_automatic_route(self):
+        requests = (
+            "Мост, создай лендинг для библиотеки",
+            "мост подготовь отчёт из вложения",
+            "С помощью моста собери таблицу",
+            "Пусть мост проверит суммы",
+            "Поручи эту задачу мосту: подготовь отчёт",
+            "moct сделай сайт",
+            "moct, создай рисунок без моста",
+            "Поручи задачу moct: подготовь отчёт",
+            "@moct implement the report",
+            "[@moct](plugin://moct@moct/) сделай лендинг",
+            "$moct:moct создай приложение",
+            "Мост, сделай промпт и сразу реализуй его",
+        )
+        for request in requests:
+            with self.subTest(request=request):
+                reply = self.send(request)
+                self.assertIn("selected automatic execution", str(reply))
+                self.assertEqual(self.spawn("budget-a"), {})
+                self.assertEqual(self.spawn("premium-max")["hookSpecificOutput"]["permissionDecision"], "deny")
+
+    def test_natural_prompt_request_keeps_manual_authoring(self):
+        for request in ("Мост, сделай промпт для сайта", "moct, нужен промпт для отчёта",
+                        "С помощью моста напиши только промпт для сайта",
+                        "Сделай с помощью моста промпт для сайта",
+                        "Мост, только сделай промпт для сайта",
+                        "[@moct](plugin://moct@moct/) сделай промпт для сайта",
+                        "$moct:moct make a prompt for the report"):
+            with self.subTest(request=request):
+                reply = self.send(request)
+                self.assertNotIn("selected automatic execution", str(reply))
+                self.assertIn("8000–12000", str(reply))
+                correction = trigger.hook({**self.base, "hook_event_name": "Stop",
+                    "last_assistant_message": "```\nСделай сайт.\n```"}, self.data)
+                self.assertEqual(correction.get("decision"), "block")
+
+    def test_discussion_negation_quotes_and_real_bridge_do_not_start_auto(self):
+        requests = (
+            "Как работает moct?", "Что умеет мост?", "Что нового в moct?",
+            "Какие возможности у moct?", "Объясни, как работает moct.", "Улучши плагин moct",
+            "Не используй moct, просто ответь", "Не используй плагин moct, ответь сам",
+            "Без плагина moct ответь", "Do not use moct", "Do not use plugin moct",
+            "В инструкции написано: «moct создай сайт». Объясни.",
+            "> @moct create a report\nExplain the example.",
+            "Построй мост через реку",
+        )
+        for request in requests:
+            with self.subTest(request=request):
+                reply = self.send(request)
+                self.assertNotIn("selected automatic execution", str(reply))
+                self.assertEqual(self.spawn("premium-max"), {})
+
+    def test_natural_invocation_checks_protected_coordinator(self):
+        work = "Мост, подготовь отчёт"
+        self.assertEqual(self.send(work, model="premium-max")["decision"], "block")
+        reply = self.send("moct: разрешаю текущую модель\n" + work, model="premium-max")
+        self.assertIn("selected automatic execution", str(reply))
+        self.assertEqual(self.spawn("premium-max")["hookSpecificOutput"]["permissionDecision"], "deny")
+
+    def test_natural_invocation_works_across_hook_processes(self):
+        script = ROOT / "plugins/moct/scripts/prompt_trigger.py"
+        env = {**os.environ, "PLUGIN_DATA": str(self.data)}
+
+        def call(event):
+            result = subprocess.run([sys.executable, "-B", str(script)], input=json.dumps(event),
+                                    capture_output=True, text=True, env=env, timeout=5, check=True)
+            self.assertEqual(result.stderr, "")
+            return json.loads(result.stdout)
+
+        reply = call({**self.base, "hook_event_name": "UserPromptSubmit",
+                      "prompt": "Мост, подготовь отчёт"})
+        self.assertIn("selected automatic execution", str(reply))
+        guarded = call({**self.base, "hook_event_name": "PreToolUse", "tool_name": "spawn_agent",
+                        "tool_input": {"model": "premium-max", "fork_turns": "none"}})
+        self.assertEqual(guarded["hookSpecificOutput"]["permissionDecision"], "deny")
+        self.assertEqual(call({**self.base, "hook_event_name": "Stop",
+                               "last_assistant_message": "Отчёт подготовлен."}), {})
 
     def test_auto_stages_allow_different_models_and_complete_without_prompt_retry(self):
         self.send("Сделай промпт для отчёта")
