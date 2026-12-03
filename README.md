@@ -14,6 +14,11 @@ To keep GitHub as your update source, or install into **DeepSeek Harness** or **
 
 ## How the team works
 
+In 2.0.1 a bounded task stays with the chat model by default. It can read a named input, produce several output formats and check them in one tool call. Catalog searches and agent setup are reserved for tasks that need a worker. For a qualified direct route, missing estimates favor one pass. The chat model still consumes its own allowance.
+
+Automatic delegation requires a positive guard signal from the current turn. Run `python3 tools/check_hooks.py` from your workspace using the script from the extracted package (on Windows use `py -3`). It reads the effective Codex state. If a handler is modified, review the current package in `/hooks` and check again. To audit actual workers, keep a non-ephemeral Codex session and inspect host child threads and their model metadata. Use `python3 tools/inspect_run.py THREAD_ID` on a saved local Codex CLI run to read the coordinator and linked workers, actual model IDs, completion events and recorded tokens. The diagnostic uses the local Codex state schema and exits with an error on missing evidence.
+
+
 A coordinator fixes the goal and binding decisions once. Only a stage with an independent deliverable gets a worker. For a scanned stock report, a vision model might extract the rows. A local calculation can check totals without calling another model. A writing model needs the verified counts and labels to draft the summary. All stages must preserve the difference between zero and an unknown count.
 
 Workers receive short packets. The coordinator advances after inspecting the output, reuses accepted results, and sends a failed check back with the smallest necessary repair. Independent reads may run together. Dependent stages and edits to shared files run in order. The [stage planner](plugins/moct/skills/moct/references/stages.md) supports fresh model catalogs and a manual route when the client cannot delegate.

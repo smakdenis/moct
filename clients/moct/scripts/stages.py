@@ -44,12 +44,14 @@ def next_wave(plan):
             raise ValueError("the direct route needs a separate ID and no prerequisites")
         if direct_id in accepted or direct_id in invalidated:
             strategy = "direct"
-    if estimate is not None and not accepted and not invalidated:
-        before, after = estimate["direct"], estimate["staged"]
-        if any(type(n) is not int or n <= 0 for n in (before, after)):
-            raise ValueError("estimates must be positive whole-run token counts")
-        # A direct candidate must satisfy the same budget and quality bar.
-        if direct is not None and after * 100 > before * 80:
+    if not accepted and not invalidated:
+        prefer_direct = True
+        if estimate is not None:
+            before, after = estimate["direct"], estimate["staged"]
+            if any(type(n) is not int or n <= 0 for n in (before, after)):
+                raise ValueError("estimates must be positive whole-run token counts")
+            prefer_direct = after * 100 > before * 80
+        if direct is not None and prefer_direct:
             decision = choose({"requires": direct["requires"], "options": direct.get("options", plan.get("options")),
                                "current": plan.get("current")})
             if decision["selected"]:

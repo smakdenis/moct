@@ -472,12 +472,15 @@ def hook(payload, data_dir=None, now=None):
                 recorded = _write_pending(path, active_model, stamp, False, False,
                                           phase="auto", turn_id=turn_id)
         context = (
-            "moct: the user selected automatic execution. Confirm this is a task addressed to moct. "
-            "For a simple job with sufficient inputs and capability, deliver it in this chat now "
-            "and check the result against the request. For work that benefits from delegation, "
-            f"read {SKILL.parent / 'references/automatic.md'}. "
-            f"Coordinator: {active_model}. Guard recorded: {'yes' if recorded else 'no'}. "
-            "Honor permissions. If the guard is unavailable, use manual handoff for delegation."
+            f"moct: selected automatic execution. Coordinator: {active_model}. "
+            f"Guard recorded: {'yes' if recorded else 'no'}. "
+            "Default to a direct pass. For a bounded input, read only the named source, "
+            "produce all requested artifacts and verify them in one batched tool call when feasible. "
+            "A second output format, a local check or a routing note does not need another model. "
+            "Skip orchestration references, catalog probes and planner calls on this path. "
+            "If a separate worker is explicitly requested or needed for a distinct capability, "
+            f"follow {SKILL.parent / 'references/automatic.md'} only with Guard recorded: yes. "
+            "Otherwise use a manual handoff when delegation is needed."
         )
         return {"hookSpecificOutput": {"hookEventName": "UserPromptSubmit", "additionalContext": context}}
 

@@ -63,6 +63,12 @@ class StageTests(unittest.TestCase):
         self.plan["direct"]["requires"] = ["vision"]
         self.assertEqual(next_wave(self.plan)["ready"][0]["stage"], "read")
 
+    def test_missing_estimates_prefer_feasible_whole_task(self):
+        self.plan["direct"] = stage("whole")
+        self.assertEqual(next_wave(self.plan)["strategy"], "direct")
+        self.plan["direct"]["requires"] = ["vision"]
+        self.assertEqual(next_wave(self.plan)["strategy"], "stages")
+
     def test_direct_completion_and_correction_keep_the_selected_route(self):
         self.plan.update(direct=stage("whole"), token_estimate={"direct": 1000, "staged": 900})
         self.assertEqual(next_wave(self.plan)["ready"][0]["stage"], "whole")
