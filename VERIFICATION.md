@@ -1,3 +1,31 @@
+# moct 2.2.1 verification
+
+## The same cash-drawer task with and without moct
+
+Two fresh Codex CLI sessions on one Mac used GPT-6 Luna at low effort, workspace-write permissions, the same starting Python function and ten acceptance checks fixed before the runs. The direct session had moct disabled. The second session received the identical request prefixed with “Мост, ”. The task was to count exact ways to dispense an amount from limited coin stocks, merge duplicate denominations and handle both dense and sparse inventories within a deadline. An independent run of the original acceptance file graded both final implementations.
+
+| Whole turn | Input tokens | Cached input within input | Output tokens | Total tokens | Checks passed |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Direct Luna | 217,319 | 198,400 | 1,980 | 219,299 | 10/10 |
+| Luna with moct 2.2.1 | 74,529 | 61,056 | 1,441 | 75,970 | 10/10 |
+
+The measured difference was **143,329 fewer tokens (65.36%)**, with a **0 percentage-point change** in the pass rate. Excluding cached input from both totals gives 20,899 and 14,914 tokens, a reduction of 5,985 (28.64%). The comparison measures token volume. There was no billing measurement. A previous moct 2.2.0 run of the same task passed 10/10 and used 234,484 tokens, 6.92% above the same direct baseline. A single pair cannot establish a typical saving.
+
+## Conditional escalation on the Mac
+
+The native Codex app server supplied the actual worker IDs, completed turns and per-response usage. Each response ID was counted once. The figures below include the last reply and all workers. The original checker and vendor sources were compared after the runs.
+
+| Separate routing trial | Luna | Sol 6.2 | Astra 6.2 | Acceptance |
+| --- | ---: | ---: | ---: | ---: |
+| Sol repaired the cash calculation | 147,934 (28.02%) | 379,959 (71.98%) | 0 | 10/10 |
+| Neither ready-made supplier module qualified | 294,696 (57.40%) | 87,722 (17.09%) | 131,024 (25.52%) | 6/6 |
+
+In the supplier trial the instructions specified the diagnostic roles and model IDs. Sol evaluated the unmodified supplier modules. When its turn had ended, the coordinator ran the identical standalone check again. It still failed. The moct preflight then returned approval and Codex launched one Astra worker. Its adapter merged duplicate coin stocks and all six criteria passed. The percentages are independently rounded. This trial measures routing and does not compare the cost or quality of three alternative implementations.
+
+Two other diagnostic attempts stopped before Astra. In one, workers named for Sol actually used Luna. In the other, the coordinator combined a file change and the repeated acceptance check in one command. The preflight denied both requests. The latter model response also stated a savings figure without a baseline. Its final native receipt correctly marked the comparison as unmeasured. Use the **whole-turn receipt** for reporting. All four separate routing trials together used 1,824,609 tokens including cached input.
+
+To inspect these results on a new run, preserve the native Codex session and use the local inspector on the completed coordinator thread. For a direct comparison, supply matching task and check records as described in the README. The final hook notice and receipt can include the cost of generating the answer. The text generated before that point can only show a snapshot.
+
 # moct 2.0.1 verification
 
 A paired live run on the same Mac used the same five-row stock CSV, Russian request, Sol 6.1 Medium coordinator, sandbox and required output files. Both sessions started with fresh working directories. All three moct hooks had modified trust status in both runs. The skill was available. These measurements cover the direct-execution change under those conditions.
