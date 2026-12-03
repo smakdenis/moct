@@ -279,8 +279,8 @@ class AutomaticExecutionTests(unittest.TestCase):
         guarded = call({**self.base, "hook_event_name": "PreToolUse", "tool_name": "spawn_agent",
                         "tool_input": {"model": "premium-max", "fork_turns": "none"}})
         self.assertEqual(guarded["hookSpecificOutput"]["permissionDecision"], "deny")
-        self.assertEqual(call({**self.base, "hook_event_name": "Stop",
-                               "last_assistant_message": "Отчёт подготовлен."}), {})
+        receipt = call({**self.base, "hook_event_name": "Stop", "last_assistant_message": "Отчёт подготовлен."})
+        self.assertIn("недоступен", receipt["systemMessage"])
 
     def test_auto_stages_allow_different_models_and_complete_without_prompt_retry(self):
         self.send("Сделай промпт для отчёта")
@@ -289,7 +289,8 @@ class AutomaticExecutionTests(unittest.TestCase):
         self.assertEqual(self.spawn("budget-b", tool_name="agents.spawn_agent"), {})
         result = trigger.hook({**self.base, "hook_event_name": "Stop",
                                "last_assistant_message": "Отчёт собран, суммы проверены."}, self.data)
-        self.assertEqual(result, {})
+        self.assertEqual(set(result), {"systemMessage"})
+        self.assertIn("недоступен", result["systemMessage"])
 
     def test_auto_launch_rejects_protected_model_and_inherited_route(self):
         self.send("$moct:moct auto\nBuild the report.")

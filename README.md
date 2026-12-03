@@ -2,7 +2,7 @@
 
 **Write a detailed brief once. Give each executor the decisions, inputs and checks its stage needs.**
 
-moct 2.1 helps economical models deliver work in Codex, DeepSeek Harness and Kimi Code. A short job stays with one model. For complex work, a coordinator can divide the task at a change of capability or a useful checkpoint, select an affordable capable executor, and verify its output before the next stage. Codex can dispatch native agents where the client permits it. Harness and Kimi use manual handoffs.
+moct 2.2 helps economical models deliver work in Codex, DeepSeek Harness and Kimi Code. A short job stays with one model. For complex work, a coordinator can divide the task at a change of capability or a useful checkpoint, select an affordable capable executor, and verify its output before the next stage. Codex can dispatch native agents where the client permits it. Harness and Kimi use manual handoffs.
 
 ## Install on Mac or Windows
 
@@ -19,7 +19,9 @@ In 2.0.1 a bounded task stays with the chat model by default. It can read a name
 Automatic delegation requires a positive guard signal from the current turn. Run `python3 tools/check_hooks.py` from your workspace using the script from the extracted package (on Windows use `py -3`). It reads the effective Codex state. If a handler is modified, review the current package in `/hooks` and check again. To audit actual workers, keep a non-ephemeral Codex session and inspect host child threads and their model metadata. Use `python3 tools/inspect_run.py THREAD_ID` on a saved local Codex CLI run to read the coordinator and linked workers, actual model IDs, completion events and recorded tokens. The diagnostic uses the local Codex state schema and exits with an error on missing evidence.
 
 
-Codex executions report the models used and each model's share of recorded input and output tokens, including cached input. A known single model is 100%. For a delegated run the live report uses the current-turn snapshot before the final answer. Run `python3 tools/inspect_run.py THREAD_ID --current` after completion for the final shares of that turn. If local usage is unavailable, moct reports that limitation. This calculation uses the local Codex session database.
+Codex reports input plus output tokens for every participating model, including cached input. The last line of an ordinary answer is a measured snapshot. After the answer is generated, the Stop hook posts the whole-turn counts and percentages as a separate Codex notice without calling another model. A strict JSON or prompt-only response keeps its format. The local inspector can reproduce a completed turn with `python3 -B tools/inspect_run.py THREAD_ID --footer`. A host with missing usage records reports that accounting is unavailable.
+
+A paired comparison uses the same task, conditions and named acceptance checks. It reports the token difference in both tokens and percent, and the change in the pass rate in percentage points. An ordinary run never pays for a duplicate baseline automatically. For a requested experiment, an evaluator can put `.moct-comparison.json` in the task directory with `baseline` and `candidate` objects, each containing `thread_id`, `turn_id`, identical `task` and `conditions` strings and a `checks` map of named booleans. The receipt reads actual counts from both Codex sessions and checks that the candidate IDs match the current turn. Without a matching pair it reports savings and quality change as unmeasured.
 
 
 A coordinator fixes the goal and binding decisions once. Only a stage with an independent deliverable gets a worker. For a scanned stock report, a vision model might extract the rows. A local calculation can check totals without calling another model. A writing model needs the verified counts and labels to draft the summary. All stages must preserve the difference between zero and an unknown count.
@@ -56,7 +58,7 @@ Mention moct with your task, for example `@moct continue from the current stage`
 
 Automatic routing uses the native Codex agent tool when it supports explicit model selection. When this is unavailable, moct provides a manual handoff. DeepSeek Harness and Kimi Code use manual handoff. [Codex subagents](https://learn.chatgpt.com/docs/agent-configuration/subagents)
 
-Trusted hooks check the chat model before launch and exclude automatic executors listed in your `confirm-models.txt`. Select **GPT-6 Luna** in the Codex chat for economical coordination. Start with acceptance checks and do the work in that chat. Sol can handle one focused stage when a required capability is missing or a consequential check still fails after a local correction. Verify that stage before using its output. Total token use depends on the work, the context sent to each executor, and the number of calls.
+A bare model pattern in `confirm-models.txt` always requires confirmation. To allow Astra for one failed Sol stage while keeping Astra coordination protected, use `after-sol gpt-*-astra` in place of `gpt-*-astra`. Other matching bare patterns still take precedence. Select **GPT-6 Luna** in the Codex chat for economical coordination. Start with acceptance checks and do the work in that chat. Sol can handle one focused stage when a required capability is missing or a consequential check still fails after a local correction. After Sol finishes, the coordinator repeats the same standalone acceptance command. A repeated failure permits one Astra worker for that stage. A passing result keeps Astra idle. Total token use depends on the work, the context sent to each executor, and the number of calls.
 
 ## Install
 

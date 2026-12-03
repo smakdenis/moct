@@ -18,6 +18,10 @@ import unicodedata
 MAX_INPUT_BYTES = 262144
 MIN_PROMPT_CHARS = 6000  # Non-whitespace characters inside the executor's prompt.
 SKILL = Path(__file__).resolve().parents[1] / "skills" / "moct" / "SKILL.md"
+sys.dont_write_bytecode = True  # Importing helpers must not change the installed plugin's trust hash.
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(SKILL.parent / "scripts"))
+import runtime_checks
 START = r"(?:^|[.!?;:\n])\s*(?:[-*]\s*)?"
 PREFIX = (
     r"(?:(?:пожалуйста[,\s]+|давай\s+|мне\s+|нам\s+|нужно\s+|надо\s+|"
@@ -228,23 +232,37 @@ def is_auto_request(prompt):
     return True
 
 
-def needs_model_confirmation(data_dir, model):
+def model_preference(data_dir, model):
     if not data_dir:
-        return False
+        return "open"
     file = Path(data_dir) / "confirm-models.txt"
     try:
         if not stat.S_ISREG(file.lstat().st_mode):
-            return True
+            return "confirm"
         with file.open(encoding="utf-8") as stream:
             raw = stream.read(4097)
     except (FileNotFoundError, NotADirectoryError):
-        return False
+        return "open"
     except (OSError, UnicodeError):
-        return True
-    patterns = [line.strip() for line in raw.splitlines() if line.strip()]
-    if len(raw) > 4096 or any(not re.fullmatch(r"[a-zA-Z0-9*/._-]{1,100}", p) for p in patterns):
-        return True
-    return bool(patterns) and (model == "unknown" or any(fnmatchcase(model, p) for p in patterns))
+        return "confirm"
+    if len(raw) > 4096:
+        return "confirm"
+    result = "open"
+    for line in raw.splitlines():
+        if not line.strip():
+            continue
+        rule = re.fullmatch(r"(after-sol )?([a-zA-Z0-9*/._-]{1,100})", line.strip())
+        if not rule or model == "unknown":
+            return "confirm"
+        if fnmatchcase(model, rule[2]):
+            if not rule[1] or not runtime_checks.model_family(model, "astra"):
+                return "confirm"
+            result = "after-sol"
+    return result
+
+
+def needs_model_confirmation(data_dir, model):
+    return model_preference(data_dir, model) != "open"
 
 
 def _state_path(data_dir, session_id):
@@ -379,15 +397,22 @@ def guard_auto_spawn(payload, data_dir, pending):
     if (not isinstance(model, str) or not MODEL_ID.fullmatch(model) or model == "unknown"
             or args.get("fork_turns") != "none" or args.get("agent_type")):
         reason = "moct: for an automatic stage, pass the exact available model and fork_turns=none without a custom agent type."
-    elif needs_model_confirmation(data_dir, model):
+    elif model_preference(data_dir, model) == "confirm":
         reason = f"moct: модель {model} требует подтверждения. Выберите доступную незаблокированную модель или сообщите, для какого шага нужна эта модель."
+    elif runtime_checks.model_family(model, "astra"):
+        name = args.get("task_name")
+        if isinstance(name, str) and name.startswith("astra_") and runtime_checks.claim_astra(payload, data_dir, name[6:]):
+            return {}
+        reason = ("moct: Astra needs a finished Sol worker on this stage and the same standalone acceptance "
+                  "command failing in the coordinator both before Sol and after its completion. "
+                  "Name the worker astra_<Sol task_name>. Only one Astra dispatch per failed stage.")
     else:
         return {}
     return {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
                                    "permissionDecisionReason": reason}}
 
 
-def hook(payload, data_dir=None, now=None):
+def route(payload, data_dir=None, now=None):
     if not isinstance(payload, dict):
         return {}
     event = payload.get("hook_event_name")
@@ -478,6 +503,8 @@ def hook(payload, data_dir=None, now=None):
             "produce all requested artifacts and verify them in one batched tool call when feasible. "
             "A second output format, a local check or a routing note does not need another model. "
             "Skip orchestration references, catalog probes and planner calls on this path. "
+            "Use Sol for the unresolved stage. If its same acceptance check still fails, "
+            "use Astra once as astra_<Sol task_name>. "
             "If a separate worker is explicitly requested or needed for a distinct capability, "
             f"follow {SKILL.parent / 'references/automatic.md'} only with Guard recorded: yes. "
             "Otherwise use a manual handoff when delegation is needed."
@@ -556,6 +583,64 @@ def hook(payload, data_dir=None, now=None):
             "After a hook retry, restore the complete deliverable in the last answer."
         )
     return {"hookSpecificOutput": {"hookEventName": "UserPromptSubmit", "additionalContext": context}}
+
+
+def hook(payload, data_dir=None, now=None):
+    result = route(payload, data_dir, now)
+    if not isinstance(payload, dict) or result.get("decision") == "block":
+        return result
+    event = payload.get("hook_event_name")
+    turn = payload.get("turn_id")
+    if not isinstance(turn, str) or not turn:
+        return result
+    state_dir = data_dir if data_dir is not None else os.environ.get("PLUGIN_DATA")
+    path = _state_path(state_dir, payload.get("session_id"))
+    marker = path.with_suffix(".usage") if path else None
+    stamp = time.time() if now is None else now
+    if event == "UserPromptSubmit" and "additionalContext" in result.get("hookSpecificOutput", {}):
+        prompt = payload.get("prompt") or ""
+        language = "ru" if re.search("[А-Яа-яЁё]", prompt) else "en"
+        inline = is_auto_request(prompt) and not runtime_checks.STRICT.search(prompt)
+        mode = "inline" if inline else "event"
+        if payload.get("permission_mode") != "plan" and not READ_ONLY.search(prompt):
+            _write_pending(marker, "moct", stamp, False, False, turn_id=turn, language=language, mode=mode)
+        output = result["hookSpecificOutput"]
+        output["additionalContext"] += f" moct-report/{language}/{mode}."
+        if inline:
+            reporter = SKILL.parent / "scripts" / "inspect_run.py"
+            output["additionalContext"] += (
+                f' End the final response with the measured line from python3 -B "{reporter}" --footer --lang {language} '
+                "(Windows: py -3 -B). Batch it with the last acceptance check. Copy its output verbatim. "
+                "Only claim token savings and a quality change with a matched direct run.")
+    elif event == "Stop":
+        stored = _read_pending(marker, stamp)
+        try:
+            settings = ((stored["language"], stored["mode"]) if stored and stored.get("turn_id") == turn
+                        else runtime_checks.read_marker(payload))
+        except runtime_checks.LOG_ERRORS:
+            settings = None
+        if settings:
+            return runtime_checks.usage_at_stop(payload, settings[0], settings[1] == "inline")
+    elif event == "PreToolUse" and not result:
+        args = payload.get("tool_input")
+        if SPAWN_TOOL.fullmatch(str(payload.get("tool_name", ""))) and isinstance(args, dict):
+            saved = _read_pending(path, stamp)
+            if not saved or saved.get("phase") != "auto" or saved.get("turn_id") != turn:
+                parent = runtime_checks.parent_turn(payload)
+                parent_state = _read_pending(_state_path(state_dir, parent[0]), stamp) if parent else None
+                if parent_state and parent_state.get("phase") == "auto" and parent_state.get("turn_id") == parent[1]:
+                    return {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
+                            "permissionDecisionReason": "moct: return the stage result to the coordinator for routing."}}
+                if not runtime_checks.model_family(args.get("model"), "astra"):
+                    return result
+                try:
+                    tracked = runtime_checks.read_marker(payload)
+                except runtime_checks.LOG_ERRORS:
+                    tracked = None
+                if tracked:
+                    return {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
+                            "permissionDecisionReason": "moct: no guarded automatic stage for this turn."}}
+    return result
 
 
 def main():

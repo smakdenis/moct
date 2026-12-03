@@ -1,4 +1,5 @@
 import importlib.util
+from contextlib import closing
 import json
 from pathlib import Path
 import sqlite3
@@ -32,7 +33,7 @@ class CurrentUsageTests(unittest.TestCase):
             worker = turn("child", "previous", "old", "sol", 100, 100)
             current = turn("child", "review", "now", "sol", 40, 10)
             worker += current + [current[1]]  # Same response ID reported twice.
-            with sqlite3.connect(db) as connection:
+            with closing(sqlite3.connect(db)) as connection, connection:
                 connection.execute("CREATE TABLE threads(id TEXT, rollout_path TEXT)")
                 connection.execute("CREATE TABLE thread_spawn_edges(parent_thread_id TEXT, child_thread_id TEXT)")
                 connection.execute("INSERT INTO thread_spawn_edges VALUES ('root', 'child')")
