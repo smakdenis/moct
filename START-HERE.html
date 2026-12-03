@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Install moct 2.0 in Codex</title>
+<style>
+:root { color-scheme: light dark; font: 17px/1.55 system-ui, sans-serif; }
+body { margin: 0 auto; max-width: 39rem; padding: 8vh 1.4rem; }
+h1 { font-size: clamp(2rem, 7vw, 3.2rem); line-height: 1.08; }
+li { padding: .3rem 0; } a { color: LinkText; }
+#install { display: inline-block; padding: .65rem 1.2rem; background: #18503f; color: white; border-radius: .4rem; font-weight: 650; }
+#install:focus-visible { outline: 3px solid Highlight; outline-offset: 3px; }
+details { border-top: 1px solid GrayText; margin-top: 2rem; padding-top: 1rem; }
+summary { cursor: pointer; } [hidden] { display: none !important; }
+</style>
+<main>
+<h1>Install moct in Codex</h1>
+<p>Extract the entire ZIP into a folder you want to keep. Open this page from that folder on your Mac or Windows PC.</p>
+<ol>
+<li>Open <a href="https://openai.com/codex/">Codex</a> on this computer. The plugin's three automatic checks also use <a href="https://www.python.org/downloads/">Python 3.9 or later</a>. On Windows, include the Python launcher (<code>py</code>).</li>
+<li>Open the plugin card below. Check that it shows <strong>moct 2.0.0</strong> and select <strong>Install</strong>.</li>
+<li>In Codex, open <strong>Review hooks</strong>, review the three moct entries, then start a new chat. Try <em>moct, summarize these notes</em>.</li>
+</ol>
+<a id="install" hidden>Open moct in Codex</a>
+<p id="fallback">If the button is missing or Codex does not open, launch <code>install.command</code> on macOS or <code>Install-Windows.cmd</code> on Windows from the extracted folder.</p>
+<details><summary>Updates, DeepSeek Harness and Kimi Code</summary>
+<p>The button opens this local copy. To update it, download the new ZIP, extract it, and open its installation page.</p>
+<p>For a GitHub update source, or to install in DeepSeek Harness or Kimi Code, double-click the launcher for your operating system and choose your client. The GitHub option uses Git and the Codex CLI. The launcher checks the installed version and helps migrate an old moct catalog.</p>
+</details>
+</main>
+<script>
+function catalogPath(url) {
+  if (url.protocol !== 'file:') return null;
+  let path = decodeURIComponent(new URL('.agents/plugins/marketplace.json', url).pathname);
+  if (url.hostname) return ('//' + url.hostname + path).replaceAll('/', '\\');
+  if (/^\/[A-Za-z]:\//.test(path)) return path.slice(1).replaceAll('/', '\\');
+  return path;
+}
+const catalog = catalogPath(new URL(location.href));
+if (catalog) {
+  const button = document.getElementById('install');
+  button.href = 'codex://plugins/moct?marketplacePath=' + encodeURIComponent(catalog);
+  button.hidden = false;
+}
+</script>
+</html>

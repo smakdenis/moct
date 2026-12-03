@@ -472,14 +472,12 @@ def hook(payload, data_dir=None, now=None):
                 recorded = _write_pending(path, active_model, stamp, False, False,
                                           phase="auto", turn_id=turn_id)
         context = (
-            f"moct: the user selected automatic execution by mentioning or invoking moct. "
-            f"Read {SKILL.parent / 'references/automatic.md'}. "
-            f"Coordinator model reported by Codex: {active_model}. "
-            f"Automatic turn recorded for the model confirmation hook: {'yes' if recorded else 'no'}. "
-            "Confirm that the user refers to the plugin and requests execution; discussion, plugin development, "
-            "and a literal bridge are not automatic execution requests. Use exact native same-provider model "
-            "routes where available. Continue through checked stages in this turn, honoring permission mode "
-            "and the user's scope. Do not review the final answer as a prompt."
+            "moct: the user selected automatic execution. Confirm this is a task addressed to moct. "
+            "For a simple job with sufficient inputs and capability, deliver it in this chat now "
+            "and check the result against the request. For work that benefits from delegation, "
+            f"read {SKILL.parent / 'references/automatic.md'}. "
+            f"Coordinator: {active_model}. Guard recorded: {'yes' if recorded else 'no'}. "
+            "Honor permissions. If the guard is unavailable, use manual handoff for delegation."
         )
         return {"hookSpecificOutput": {"hookEventName": "UserPromptSubmit", "additionalContext": context}}
 
@@ -537,27 +535,23 @@ def hook(payload, data_dir=None, now=None):
             _write_pending(path, pending["author_model"], stamp, False, False, phase="blocked")
         return {}
 
-    if not authoring and not continuation:
-        return {}
-    # Only fixed, plugin-owned guidance and a validated model ID enter context.
-    # Never include the prompt, cwd, transcript, session ID, or other payload strings.
-    context = (
-        "moct: confirm authoring or continuation from the user's actual intent. "
-        "Ignore quoted examples, discussion and negation. "
-        f"Read the skill at {SKILL}. "
-        f"The Codex hook reported the active model as {active_model}; unknown means unverified. "
-        f"The per-chat handoff guard was {'recorded' if guard_recorded else 'not recorded for this turn'}; "
-        "claim a guard only if recorded. One author develops the concept "
-        "and writes the full executor prompt in this turn. For new and revised prompts aim for "
-        f"8000–12000 non-whitespace characters (minimum {MIN_PROMPT_CHARS}) inside ONE fenced block. "
-        "Include task-specific decisions, steps, worked examples and acceptance checks. "
-        "Respect explicit prompt size limits; a short target artifact still needs a detailed prompt. "
-        "In the final answer give the block, recommend the cheapest capable executor on comparable terms (disclose unknown cost), ask to switch and say "
-        "continue or paste the block in a new chat, then stop. Follow the skill for stage handoffs. "
-        "If a hook resumes this authoring turn, repeat the full block and its advice in the LAST answer. "
-        "On continuation after such a handoff use the existing prompt and check the model; "
-        "do not silently keep executing on the author model. Honor explicit overrides and formats."
-    )
+    if not authoring:
+        if path and not pending:
+            return {}  # Ordinary continuation in a chat with no recorded handoff.
+        context = (
+            f"moct: Codex reported the active model as {active_model}. Check for an existing brief; "
+            "after such a handoff, use it and the latest corrections. Honor the selected executor; "
+            "do not silently keep executing on the author model."
+        )
+    else:
+        context = (
+            f"moct: Read {SKILL}. Codex reported the active model as {active_model}. "
+            f"The handoff guard was {'recorded' if guard_recorded else 'not recorded for this turn'}. "
+            "Confirm authoring intent. One author develops the concept and returns the full prompt "
+            f"in one block (8000–12000 non-whitespace characters, minimum {MIN_PROMPT_CHARS}, unless "
+            "the user set a size). Give the handoff advice unless prompt-only. Stop before execution. "
+            "After a hook retry, restore the complete deliverable in the last answer."
+        )
     return {"hookSpecificOutput": {"hookEventName": "UserPromptSubmit", "additionalContext": context}}
 
 

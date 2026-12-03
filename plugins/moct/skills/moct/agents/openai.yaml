@@ -1,6 +1,6 @@
 interface:
   display_name: "moct"
-  short_description: "Точный промпт и передача / Precise prompts and handoff"
-  default_prompt: "Используй $moct:moct. Выполни мою задачу по этапам, подбирая доступных экономичных исполнителей и проверяя результат каждого этапа. Если я прошу только промпт, подготовь его и остановись. Моя задача — "
+  short_description: "Detailed briefs and checked model handoffs"
+  default_prompt: "Use $moct:moct to complete this task. My task is: "
 policy:
   allow_implicit_invocation: true

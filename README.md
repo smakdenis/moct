@@ -1,12 +1,24 @@
 # moct
 
-**Turn an idea into a detailed brief and move work between capable models.**
+**Write a detailed brief once. Give each executor the decisions, inputs and checks its stage needs.**
 
-moct is a prompt and task handoff plugin for **Codex, DeepSeek Harness, and Kimi Code**. It helps develop a creative direction, turn it into a clear implementation brief, divide complex work into verifiable stages, and choose a suitable executor with cost in mind.
+moct 2.0 helps economical models deliver work in Codex, DeepSeek Harness and Kimi Code. A short job stays with one model. For complex work, a coordinator can divide the task at a change of capability or a useful checkpoint, select an affordable capable executor, and verify its output before the next stage. Codex can dispatch native agents where the client permits it. Harness and Kimi use manual handoffs.
 
-In Codex, mention moct in a task to use its staged execution workflow. When the native agent tool supports explicit model selection, moct can route suitable stages to available models and check their results. If a route is unavailable, it provides a manual handoff. Asking for a prompt without implementation produces a detailed brief and pauses for the next step.
+## Install on Mac or Windows
 
-Model availability, permissions, and account pricing affect routing. The model selected in the chat coordinates the work and uses its own allowance. Automatic routing and savings are not guaranteed.
+1. [Download the ZIP](https://github.com/smakdenis/moct/archive/refs/heads/main.zip) and extract the whole folder. On Windows choose **Extract All**.
+2. Open **START-HERE.html** from the extracted folder. Click **Open moct in Codex**, check the version and choose **Install**. The page uses the [Codex local plugin link](https://learn.chatgpt.com/docs/app/commands) and opens the plugin card in your desktop app. Keep the extracted folder for this local source.
+3. Review the three moct hooks when Codex prompts you. They need Python 3.9 or newer (the Windows launcher is `py -3`). Open a new chat and write **moct, prepare a stock summary from this file**. To get just the brief, ask **moct, write a prompt for the stock report**.
+
+To keep GitHub as your update source, or install into **DeepSeek Harness** or **Kimi Code**, double-click **install.command** on macOS or **Install-Windows.cmd** on Windows. The installer asks which client you use. For GitHub installs it finds the Codex CLI and Git, refreshes the source and checks the installed version. An old single-plugin home catalog can be backed up with your consent. If you have only the desktop app, the local folder option opens the install card. Download and open a fresh ZIP for future local-folder updates.
+
+## How the team works
+
+A coordinator fixes the goal and binding decisions once. Only a stage with an independent deliverable gets a worker. For a scanned stock report, a vision model might extract the rows. A local calculation can check totals without calling another model. A writing model needs the verified counts and labels to draft the summary. All stages must preserve the difference between zero and an unknown count.
+
+Workers receive short packets. The coordinator advances after inspecting the output, reuses accepted results, and sends a failed check back with the smallest necessary repair. Independent reads may run together. Dependent stages and edits to shared files run in order. The [stage planner](plugins/moct/skills/moct/references/stages.md) supports fresh model catalogs and a manual route when the client cannot delegate.
+
+**The 20–30% token reduction is a target.** Compare all input and output tokens for the same task and acceptance checks, including coordination, tool turns, failed attempts and verification. When a direct pass fits the same budget and quality bar, the planner can prefer it over a split projected to save under 20%. Lower model prices can reduce cost even when token usage rises. [Measured example and comparison instructions](VERIFICATION.md)
 
 ## Manual prompt and handoff workflow
 
@@ -56,7 +68,7 @@ Review the moct hooks for **UserPromptSubmit**, **PreToolUse**, and **Stop** whe
 $moct:moct Create a prompt for …
 ```
 
-Natural-language requests such as “Create a prompt for …” can also activate the skill. The bundled `install.command` provides a macOS installer.
+Natural-language requests such as “Create a prompt for …” can also activate the skill. The click-to-install workflows above cover macOS and Windows.
 
 ### DeepSeek Harness and Kimi Code
 

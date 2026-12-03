@@ -1,12 +1,12 @@
 {
   "name": "moct",
-  "version": "1.8.0",
-  "description": "Создаёт подробные промпты, подбирает экономичных исполнителей и может автоматически передавать этапы между моделями в Codex. / Writes detailed briefs, recommends low-cost capable models, and supports automatic staged execution in Codex.",
+  "version": "2.0.0",
+  "description": "Turn an idea into a detailed brief, choose capable models by cost, and run complex work in checked stages. Supports Codex, DeepSeek Harness, and Kimi Code.",
   "skills": "./skills/",
   "hooks": "./hooks/hooks.json",
   "interface": {
     "displayName": "moct",
-    "shortDescription": "От идеи к точному промпту / From idea to prompt",
+    "shortDescription": "Detailed briefs and economical model handoffs",
     "category": "Productivity",
     "capabilities": []
   }

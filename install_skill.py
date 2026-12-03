@@ -13,6 +13,8 @@ CORE = ROOT / "plugins/moct/skills/moct"
 CLIENTS = {"deepseek": ("DSH_HOME", ".dsh"), "kimi": ("KIMI_CODE_HOME", ".kimi-code")}
 FILES = {
     "SKILL.md": ROOT / "clients/moct/SKILL.md",
+    "references/stages.md": CORE / "references/stages.md",
+    "scripts/stages.py": CORE / "scripts/stages.py",
     "references/moct.md": CORE / "references/moct.md",
     "references/implementation-handoff.md": CORE / "references/implementation-handoff.md",
     "scripts/choose_model.py": CORE / "scripts/choose_model.py",
@@ -53,7 +55,7 @@ def install(target, project=None):
         if (not any(p.is_symlink() for p in entries) and files == set(contents) and
                 all((dest / name).read_bytes() == data for name, data in contents.items())):
             return dest, "already installed"
-    raise FileExistsError(f"В {dest} уже есть другая версия или пользовательские файлы.")
+    raise FileExistsError(f"Another version or user files already exist in {dest}.")
 
 
 def main():

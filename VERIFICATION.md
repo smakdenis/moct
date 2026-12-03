@@ -1,3 +1,40 @@
+# moct 2.0.0 verification
+
+## Measured token usage
+
+Four live Codex sessions ran two paired stock reconciliations with GPT-6 Luna at low reasoning effort. Both arms had the same task, fixed rules, expected JSON, read-only tools and default host settings. Each started in a fresh, empty directory. The direct arm received four branches. The scoped arm received the West branch, selected by the shipped offline stage planner. Each branch in the larger workbook contained 128 SKUs. The coordinator and scorer for this experiment were local deterministic code. This measures the effect of selecting inputs, not the cost of a full multi-agent conversation.
+
+| Task | Direct input + output | Scoped input + output | Change in total tokens | Checks passed, direct / scoped |
+| --- | ---: | ---: | ---: | ---: |
+| Small four-branch note | 22,763 + 29 = 22,792 | 45,507 + 142 = 45,649 | 100.29% more | 6/6 and 6/6 |
+| Four-branch workbook | 58,579 + 128 = 58,707 | 48,399 + 136 = 48,535 | 17.33% fewer | 6/6 and 6/6 |
+
+The six checks covered the three expected keys, numeric zero, a missing count, the signed value, the known total and the unknown count. All four outputs were identical. In the small scoped run, the host executed an extra tool call and read the conversation context again. In the larger pair, both arms made a tool call. These are single observations per arm. Neither reached 20%. They establish equal quality on these checks. Improvement across tasks, models and clients has not been measured.
+
+Counts use the client's final turn usage, including tool round trips. Cached input is already included in input, and reasoning tokens are included in output. The counts measure token volume. Actual prices and subscription quotas depend on the account and caching. For a live team, also include the chat coordinator, every worker, retries and final review.
+
+## Reproduce the comparison
+
+Use `python3 -B benchmarks/stock.py direct` and `python3 -B benchmarks/stock.py scoped` to print the matched inputs. Add `--workbook` for the larger pair. Run each in a fresh session with the same model, reasoning level and permissions. Score the final JSON with `python3 -B benchmarks/stock.py grade` on standard input.
+
+To compare full task runs, save two JSON records and run `python3 -B tools/compare_usage.py baseline.json candidate.json`. Both records need the same task, conditions and check names. Set `complete_usage` only if all model calls are present. For example, a record for the small direct run has this structure.
+
+```json
+{
+  "task": "West stock, small note",
+  "conditions": "GPT-6 Luna Low, Codex, read-only, empty directory",
+  "complete_usage": true,
+  "calls": [{"input_tokens": 22763, "output_tokens": 29}],
+  "checks": {"keys": true, "zero": true, "unknown": true, "signed": true, "total": true, "unknown_count": true}
+}
+```
+
+## Installation and routing checks
+
+The Python regression suite passed 84 tests on macOS, including safe migration of a single-plugin 1.4.0 home catalog, rollback, direct-route completion, dependency invalidation, worker input selection, cheapest-capable routing, and manual clients. The native macOS launcher was run twice against a disposable client directory containing spaces and non-ASCII text. Both skill bundles passed schema validation. Four Node tests checked the local installation page with macOS, Windows drive, Windows network-share and web URLs. The GitHub workflow runs installer and planner checks on macOS and Windows. Installing in the desktop interface ends with the user's own hook review.
+
+---
+
 # Проверка moct 1.7.0
 
 Прошли 66 автоматических тестов. Новые проверки покрывают явный запуск авто, два разных маршрута в одном ходе, завершение без требования выдать промпт, отказ в запуске защищённой модели и сохранение защиты при уточнении в текущем ходе. Навык прошёл валидатор, а локальный Codex загрузил три обработчика и навык из 1.7.0 без ошибок разбора.
