@@ -88,6 +88,8 @@ class RuntimeChecks(unittest.TestCase):
         receipt = self.event("Stop", last_assistant_message="OK", stop_hook_active=True)
         self.assertIn("итого за ход", receipt["systemMessage"])
         self.assertIn("качества не измерены", receipt["systemMessage"])
+        stored = runtime.receipt_file(self.folder, "root", "now")
+        self.assertEqual(stored.read_text(encoding="utf-8").strip(), receipt["systemMessage"])
         self.assertEqual(self.event("Stop", turn_id="unrelated", last_assistant_message="OK"), {})
         self.write(records)
         self.assertNotIn("итого за ход", self.event("Stop", last_assistant_message="OK", stop_hook_active=True)["systemMessage"])
@@ -118,3 +120,35 @@ class RuntimeChecks(unittest.TestCase):
         self.assertIsNone(matched_pair(file, self.db, "root", "next", 120))
         file.write_text(json.dumps(dict(baseline=first, candidate=dict(second, conditions="different"))))
         self.assertIsNone(matched_pair(file, self.db, "root", "now", 120))
+
+    def test_exact_savings_only_after_all_tokens_even_if_the_sign_changes(self):
+        shares = {"models": [{"model": "gpt-6-luna", "tokens": 90, "percent": 100.0}]}
+        pair = dict(saved_tokens=10, savings_percent=10.0, baseline_passed=10, moct_passed=10,
+                    checks=10, quality_delta_pp=0.0)
+        early = runtime.footer(shares, "ru", comparison=pair)
+        self.assertNotIn("сэкономлено", early)
+        self.assertIn("после завершения", early)
+        shares["models"][0]["tokens"] = 110
+        line = runtime.footer(shares, "ru", final=True, comparison=dict(pair, saved_tokens=-10, savings_percent=-10.0))
+        self.assertIn("перерасход 10 (10.00%)", line)
+
+    def test_named_file_constraints_allow_guard_but_global_readonly_is_preserved(self):
+        for text in ("Мост, не меняй файлы legacy_a.py и check.py, исправь till.py.",
+                     "moct, do not modify check.py. Fix till.py."):
+            self.assertIn("Guard recorded: yes", str(self.event("UserPromptSubmit", prompt=text)))
+        for text in ("Мост, ничего не меняй. Проверь задачу.", "moct, do not write files. Review the totals."):
+            self.assertIn("Guard recorded: no", str(self.event("UserPromptSubmit", prompt=text)))
+
+    def test_preflight_denies_a_past_or_completed_owning_turn(self):
+        import astra_gate
+        with patch.object(astra_gate.time, "time", return_value=12345):
+            self.event("UserPromptSubmit", prompt="Мост, проверь кассу")
+            ctx = {"type": "turn_context", "payload": {"turn_id": "now"}}
+            events = [ctx, self.run_check(10), self.sol("started", 20, "gpt-6.2-sol"),
+                      self.sol("completed", 30), self.run_check(40)]
+            self.write(events)
+            self.assertTrue(astra_gate.check("cash", "gpt-6.2-astra", "root", self.folder))
+            self.write([*events, dict(type="event_msg", payload=dict(type="task_complete", turn_id="now"))])
+            self.assertFalse(astra_gate.check("cash", "gpt-6.2-astra", "root", self.folder))
+            self.write([*events, dict(type="turn_context", payload=dict(turn_id="other"))])
+            self.assertFalse(astra_gate.check("cash", "gpt-6.2-astra", "root", self.folder))

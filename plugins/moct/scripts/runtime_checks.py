@@ -7,9 +7,10 @@ from pathlib import Path
 import re
 import shlex
 import sqlite3
+import tempfile
 import time
 
-from inspect_run import footer, inspect, local_database, model_shares
+from inspect_run import footer, inspect, local_database, model_shares, receipt_file
 from paired_usage import matched_pair
 
 
@@ -76,9 +77,27 @@ def read_marker(payload):
     return None
 
 
-def usage_at_stop(payload, language, inline):
+def save_receipt(path, line):
+    path.parent.mkdir(mode=0o700, exist_ok=True)
+    if path.parent.is_symlink() or path.is_symlink():
+        return
+    with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent, delete=False) as out:
+        temp = Path(out.name)
+        try:
+            out.write(line + "\n")
+        except BaseException:
+            temp.unlink(missing_ok=True)
+            raise
+    try:
+        os.replace(temp, path)
+    finally:
+        temp.unlink(missing_ok=True)
+
+
+def usage_at_stop(payload, language, inline, receipt=None):
     message = payload.get("last_assistant_message") or ""
     shares = None
+    rows = []
     metered = False
     issued = []
     try:
@@ -94,10 +113,18 @@ def usage_at_stop(payload, language, inline):
             metered = bool(turn.get("final_metered") and turn.get("final_text", "").strip() == message.strip())
             if metered:
                 break
+    except ValueError as error:
+        if ("incomplete worker/model usage" in str(error) and not payload.get("stop_hook_active")
+                and any(r["role"] == "worker" and
+                     any(not t["completed"] for t in r["turns"].values()) for r in rows)):
+            return {"decision": "block", "reason":
+                    "moct: an existing worker is still running. Wait for its actual completion, "
+                    "verify the deliverable, then return the full answer and measured footer once. Do not start another worker."}
+        shares = None
     except LOG_ERRORS:
         shares = None
     comparison = None
-    if shares and payload.get("cwd"):
+    if shares and metered and payload.get("cwd"):
         comparison = matched_pair(Path(payload["cwd"]) / ".moct-comparison.json", local_database(),
                                   payload["session_id"], payload["turn_id"], shares["total_tokens"])
     line = footer(shares, language, final=metered, comparison=comparison)
@@ -107,7 +134,12 @@ def usage_at_stop(payload, language, inline):
         # Use the measured checkpoint. A second inference can never quote its own final cost.
         return {"decision": "block", "reason":
                 "moct: Return the complete answer once more and append this exact measured line last. "
-                "No tools or further work.\n" + footer(shares, language, comparison=comparison)}
+                "No tools or further work.\n" + footer(shares, language, link=receipt)}
+    if receipt is not None:
+        try:
+            save_receipt(receipt, line)
+        except OSError:
+            pass  # The native notice still carries the measured result.
     return {"systemMessage": line}
 
 
@@ -154,13 +186,14 @@ def failed_check(item):
             and not any(reason in failure for reason in prereqs))
 
 
-def sol_failure(payload, stage):
+def sol_failure(payload, stage, require_active=False):
     """Bind the same check, cwd, Sol child and completion to the current native turn."""
     last_check = None
     original = None
     child = None
     finished_at = None
     failed_again = False
+    latest = None
     deadline = time.monotonic() + 2.0
     with transcript(payload).open(encoding="utf-8") as stream:
         for line in stream:
@@ -168,6 +201,11 @@ def sol_failure(payload, stage):
                 return False
             if not line.endswith("\n"):
                 break
+            if require_active and '"turn_context"' in line[:100]:
+                latest = json.loads(line)["payload"].get("turn_id")
+            if require_active and '"task_complete"' in line[:180]:
+                if json.loads(line)["payload"].get("turn_id") == payload["turn_id"]:
+                    return False
             if '"item_completed"' not in line[:180]:
                 continue
             entry = json.loads(line)
@@ -195,7 +233,8 @@ def sol_failure(payload, stage):
                     failed_again = False
                 elif child and item.get("kind") == "completed" and item.get("agent_thread_id") == child:
                     finished_at = data.get("completed_at_ms")
-    return bool(original and finished_at is not None and failed_again)
+    return bool(original and finished_at is not None and failed_again and
+                (not require_active or latest == payload["turn_id"]))
 
 
 def claim_astra(payload, data_dir, stage):

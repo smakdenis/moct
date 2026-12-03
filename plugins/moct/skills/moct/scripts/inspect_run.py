@@ -2,6 +2,7 @@
 import argparse
 from collections import defaultdict
 from contextlib import closing
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -13,6 +14,16 @@ sys.dont_write_bytecode = True
 
 def local_database():
     return Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex") / "state_5.sqlite"
+
+
+def receipt_file(directory, thread, turn):
+    key = hashlib.sha256((thread + "\n" + turn).encode("utf-8")).hexdigest()
+    return Path(directory) / "receipts" / (key + ".md")
+
+
+def receipt_link(path, lang):
+    title = "Итог за весь ход" if lang == "ru" else "Final whole-turn receipt"
+    return f"[{title}](<{path}>)"
 
 
 def inspect(root_id, database, current=False, turn_id=None, details=False):
@@ -119,7 +130,7 @@ def model_shares(rows):
                        for model, tokens in sorted(totals.items(), key=lambda item: (-item[1], item[0]))]}
 
 
-def footer(shares, lang="en", final=False, comparison=None):
+def footer(shares, lang="en", final=False, comparison=None, link=None):
     from paired_usage import comparison_text
     if shares is None:
         status = "расход токенов по моделям недоступен" if lang == "ru" else "per-model token usage unavailable"
@@ -130,7 +141,13 @@ def footer(shares, lang="en", final=False, comparison=None):
     pieces = [f"moct · {unit} ({when})"]
     for row in shares["models"]:
         pieces.append(f"{row['model']} {row['tokens']} ({row['percent']:.2f}%)")
-    return " · ".join([*pieces, comparison_text(comparison, lang)])
+    if final:
+        pieces.append(comparison_text(comparison, lang))
+    else:
+        pieces.append("сравнение после завершения" if lang == "ru" else "comparison after completion")
+    if link:
+        pieces.append(receipt_link(link, lang))
+    return " · ".join(pieces)
 
 
 if __name__ == "__main__":
@@ -141,6 +158,7 @@ if __name__ == "__main__":
     parser.add_argument("--lang", choices=("en", "ru"), default="en")
     parser.add_argument("--pair", type=Path, default=Path(".moct-comparison.json"),
                         help="Evaluator manifest with matching direct and candidate turn IDs and checks")
+    parser.add_argument("--receipt", type=Path, help="Link to the final receipt supplied by the active hook")
     parser.add_argument("--database", type=Path,
                         default=local_database())
     args = parser.parse_args()
@@ -155,8 +173,9 @@ if __name__ == "__main__":
             if args.footer:
                 from paired_usage import matched_pair
                 turn_id = next(iter(rows[0]["turns"]))
-                pair = matched_pair(args.pair, args.database, thread_id, turn_id, shares["total_tokens"])
-                print(footer(shares, args.lang, shares["scope"] == "completed_turn", pair))
+                final = shares["scope"] == "completed_turn"
+                pair = matched_pair(args.pair, args.database, thread_id, turn_id, shares["total_tokens"]) if final else None
+                print(footer(shares, args.lang, final, pair, args.receipt))
             else:
                 print(json.dumps(shares, ensure_ascii=False))
             sys.exit(0)

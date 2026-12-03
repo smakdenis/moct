@@ -109,7 +109,7 @@ EXECUTE_PROMPT = re.compile(
     r"\b(?:и\s+)?(?:сразу\s+|затем\s+|потом\s+|после\s+этого\s+)?"
     r"(?:реализуй|выполни|исполни|воплоти|implement|execute|run)\b", re.I)
 MODEL_APPROVAL = {"moct: разрешаю текущую модель", "moct: use current model"}
-SPAWN_TOOL = re.compile(r"(?:Agent|(?:.*[._])?spawn_agent)\Z")
+SPAWN_TOOL = re.compile(r"(?:.*[/.:_])?(?:Agent|spawn_agent)\Z")
 READ_ONLY = re.compile(
     r"(?:ничего\s+не\s+(?:записывай|сохраняй|меняй|изменяй)|"
     r"не\s+(?:записывай|сохраняй|меняй|изменяй)(?:\s+файлы)?|"
@@ -263,6 +263,16 @@ def model_preference(data_dir, model):
 
 def needs_model_confirmation(data_dir, model):
     return model_preference(data_dir, model) != "open"
+
+
+def read_only_request(prompt):
+    for match in READ_ONLY.finditer(prompt):
+        # Protecting a named fixture still permits a task-local change to another file.
+        following = prompt[match.end():]
+        named = re.match(r"\s+(?:(?:файл(?:ы)?|the\s+files?)\s+)?[`'\"«]?[\w./\\-]+\.[\w-]+", following, re.I)
+        if not (named and not re.search(r"ничего|read.only|без\s+изменений", match[0], re.I)):
+            return True
+    return False
 
 
 def _state_path(data_dir, session_id):
@@ -472,7 +482,7 @@ def route(payload, data_dir=None, now=None):
     model = payload.get("model")
     active_model = model if isinstance(model, str) and MODEL_ID.fullmatch(model) else "unknown"
     can_write = payload.get("permission_mode") != "plan" and not (
-        isinstance(prompt, str) and READ_ONLY.search(prompt))
+        isinstance(prompt, str) and read_only_request(prompt))
 
     approved = False
     manual_handoff = continuation and pending and pending.get("phase") != "auto"
@@ -503,8 +513,9 @@ def route(payload, data_dir=None, now=None):
             "produce all requested artifacts and verify them in one batched tool call when feasible. "
             "A second output format, a local check or a routing note does not need another model. "
             "Skip orchestration references, catalog probes and planner calls on this path. "
-            "Use Sol for the unresolved stage. If its same acceptance check still fails, "
-            "use Astra once as astra_<Sol task_name>. "
+            "Use Sol for the unresolved stage. Wait for worker completion, including after an interim message. "
+            f'Before dispatching any Astra, run python3 -B "{SKILL.parents[2] / "scripts/astra_gate.py"}" SOL_TASK_NAME ASTRA_MODEL_ID. '
+            "Proceed only on its ALLOW for this stage. "
             "If a separate worker is explicitly requested or needed for a distinct capability, "
             f"follow {SKILL.parent / 'references/automatic.md'} only with Guard recorded: yes. "
             "Otherwise use a manual handoff when delegation is needed."
@@ -602,16 +613,19 @@ def hook(payload, data_dir=None, now=None):
         language = "ru" if re.search("[А-Яа-яЁё]", prompt) else "en"
         inline = is_auto_request(prompt) and not runtime_checks.STRICT.search(prompt)
         mode = "inline" if inline else "event"
-        if payload.get("permission_mode") != "plan" and not READ_ONLY.search(prompt):
-            _write_pending(marker, "moct", stamp, False, False, turn_id=turn, language=language, mode=mode)
+        receipt = None
+        if payload.get("permission_mode") != "plan" and not read_only_request(prompt):
+            if _write_pending(marker, "moct", stamp, False, False, turn_id=turn, language=language, mode=mode):
+                receipt = runtime_checks.receipt_file(state_dir, payload["session_id"], turn)
         output = result["hookSpecificOutput"]
         output["additionalContext"] += f" moct-report/{language}/{mode}."
         if inline:
             reporter = SKILL.parent / "scripts" / "inspect_run.py"
             output["additionalContext"] += (
                 f' End the final response with the measured line from python3 -B "{reporter}" --footer --lang {language} '
+                + (f'--receipt "{receipt}" ' if receipt else "") +
                 "(Windows: py -3 -B). Batch it with the last acceptance check. Copy its output verbatim. "
-                "Only claim token savings and a quality change with a matched direct run.")
+                "The final receipt measures savings only after the whole turn closes.")
     elif event == "Stop":
         stored = _read_pending(marker, stamp)
         try:
@@ -620,7 +634,9 @@ def hook(payload, data_dir=None, now=None):
         except runtime_checks.LOG_ERRORS:
             settings = None
         if settings:
-            return runtime_checks.usage_at_stop(payload, settings[0], settings[1] == "inline")
+            receipt = (runtime_checks.receipt_file(state_dir, payload["session_id"], turn)
+                       if stored and stored.get("turn_id") == turn else None)
+            return runtime_checks.usage_at_stop(payload, settings[0], settings[1] == "inline", receipt)
     elif event == "PreToolUse" and not result:
         args = payload.get("tool_input")
         if SPAWN_TOOL.fullmatch(str(payload.get("tool_name", ""))) and isinstance(args, dict):

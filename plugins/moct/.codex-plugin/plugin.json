@@ -1,6 +1,6 @@
 {
   "name": "moct",
-  "version": "2.2.0",
+  "version": "2.2.1",
   "description": "Turn an idea into a detailed brief, choose capable models by cost, and run complex work in checked stages. Supports Codex, DeepSeek Harness, and Kimi Code.",
   "skills": "./skills/",
   "hooks": "./hooks/hooks.json",

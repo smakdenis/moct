@@ -17,7 +17,7 @@
     ],
     "PreToolUse": [
       {
-        "matcher": "^(Agent|([a-zA-Z0-9._]*[._])?spawn_agent)$",
+        "matcher": "Agent$|spawn_agent$",
         "hooks": [
           {
             "type": "command",
