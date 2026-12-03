@@ -2,7 +2,7 @@
 
 **Write a detailed brief once. Give each executor the decisions, inputs and checks its stage needs.**
 
-moct 2.0 helps economical models deliver work in Codex, DeepSeek Harness and Kimi Code. A short job stays with one model. For complex work, a coordinator can divide the task at a change of capability or a useful checkpoint, select an affordable capable executor, and verify its output before the next stage. Codex can dispatch native agents where the client permits it. Harness and Kimi use manual handoffs.
+moct 2.1 helps economical models deliver work in Codex, DeepSeek Harness and Kimi Code. A short job stays with one model. For complex work, a coordinator can divide the task at a change of capability or a useful checkpoint, select an affordable capable executor, and verify its output before the next stage. Codex can dispatch native agents where the client permits it. Harness and Kimi use manual handoffs.
 
 ## Install on Mac or Windows
 
@@ -53,7 +53,7 @@ Mention moct with your task, for example `@moct continue from the current stage`
 
 Automatic routing uses the native Codex agent tool when it supports explicit model selection. When this is unavailable, moct provides a manual handoff. DeepSeek Harness and Kimi Code use manual handoff. [Codex subagents](https://learn.chatgpt.com/docs/agent-configuration/subagents)
 
-Trusted hooks check the chat model before launch and exclude automatic executors listed in your `confirm-models.txt`. Choose an economical chat model to save on coordination. Total token use depends on the work, the context sent to each executor, and the number of calls.
+Trusted hooks check the chat model before launch and exclude automatic executors listed in your `confirm-models.txt`. Select **GPT-6 Luna** in the Codex chat for economical coordination. Start with acceptance checks and do the work in that chat. Sol can handle one focused stage when a required capability is missing or a consequential check still fails after a local correction. Verify that stage before using its output. Total token use depends on the work, the context sent to each executor, and the number of calls.
 
 ## Install
 
