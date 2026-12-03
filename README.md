@@ -1,10 +1,14 @@
 # moct
 
-**Turn an idea into a clear brief that another model can execute.** moct helps your chosen authoring model develop a creative concept, translate it into a self-contained prompt with acceptance checks, and recommend a suitable executor. It pauses for you to switch models, keeping authoring and implementation costs under your control. Works with **Codex, DeepSeek Harness, and Kimi Code**.
+**Turn an idea into a detailed brief and move work between capable models.**
 
-[Русская инструкция](README.ru.md)
+moct is a prompt and task handoff plugin for **Codex, DeepSeek Harness, and Kimi Code**. It helps develop a creative direction, turn it into a clear implementation brief, divide complex work into verifiable stages, and choose a suitable executor with cost in mind.
 
-## How it works
+In Codex, mention moct in a task to use its staged execution workflow. When the native agent tool supports explicit model selection, moct can route suitable stages to available models and check their results. If a route is unavailable, it provides a manual handoff. Asking for a prompt without implementation produces a detailed brief and pauses for the next step.
+
+Model availability, permissions, and account pricing affect routing. The model selected in the chat coordinates the work and uses its own allowance. Automatic routing and savings are not guaranteed.
+
+## Manual prompt and handoff workflow
 
 1. Select your authoring model and ask moct to create a prompt. Include the outcome, audience, constraints, and relevant materials.
 2. The same model develops the concept and immediately writes a self-contained implementation prompt, including acceptance checks.
