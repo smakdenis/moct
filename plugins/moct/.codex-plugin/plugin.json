@@ -1,7 +1,7 @@
 {
   "name": "moct",
-  "version": "1.5.0",
-  "description": "Создаёт оригинальный замысел и подробный промпт с примерами и проверками. Подбирает самого дешёвого подходящего исполнителя по доступным данным о тарифе и ждёт переключения. / Develops a creative concept and a detailed brief with examples and checks. Recommends the lowest-cost capable executor when pricing is comparable, then pauses for handoff.",
+  "version": "1.6.0",
+  "description": "Создаёт подробный промпт, делит сложную работу на проверяемые этапы и рекомендует самого дешёвого подходящего исполнителя для каждого из них. / Writes a detailed brief, splits complex work into verifiable stages, and recommends the lowest-cost capable model for each stage.",
   "skills": "./skills/",
   "hooks": "./hooks/hooks.json",
   "interface": {

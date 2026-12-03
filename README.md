@@ -8,9 +8,9 @@
 
 1. Select your authoring model and ask moct to create a prompt. Include the outcome, audience, constraints, and relevant materials.
 2. The same model develops the concept and immediately writes a self-contained implementation prompt, including acceptance checks.
-3. It recommends the lowest-cost available model that can execute the brief. If prices cannot be compared, it explains what the recommendation is based on. The author finishes its response here.
-4. Switch the entire chat to the recommended model and say **“continue”**. To work in another supported app, paste the complete task block into a new chat and attach the listed materials.
-5. The executor performs the task and checks the result against the acceptance criteria.
+3. For complex work, moct divides the brief into stages with deliverables and checks. It recommends the cheapest available model that can complete the first stage.
+4. Select the recommended model and say **“continue”**. moct performs one stage and checks the result, then recommends a model for the next stage and pauses. If a capability is missing, it recommends a model to finish the current stage. If an input is missing, it tells you what to provide.
+5. After the last stage, moct checks the whole result and reports completion. To resume in another chat, carry over the brief, completed stage results, and remaining work.
 
 Even a one-line request gets a detailed brief. The author aims for **8,000–12,000 non-whitespace characters** in the copyable prompt, with a default floor of **6,000**. It uses that space for creative decisions, execution steps, worked examples and observable checks. Revisions return the full updated prompt. Asking for a three-word slogan keeps the brief detailed. Asking for the prompt itself to fit 500 characters overrides the default. “Prompt only” omits the model recommendation.
 
@@ -24,21 +24,15 @@ In Codex, the trusted hook can also catch an expensive author before a recognize
 
 ## Install
 
-Clone this repository and open its directory in your terminal.
-
-```bash
-git clone https://github.com/smakdenis/moct.git
-cd moct
-```
-
-The plugin, marketplace, and skill all use the name `moct`. Codex invokes the namespaced skill as `$moct:moct`, DeepSeek Harness uses `/moct`, and Kimi Code uses `/skill:moct`.
-
 ### Codex
 
+Install directly from this GitHub repository. Run this in a terminal:
+
 ```bash
-codex plugin marketplace add "$PWD" --json
-codex plugin add moct@moct --json
+codex plugin marketplace add https://github.com/smakdenis/moct.git && codex plugin add moct@moct
 ```
+
+For future updates from this GitHub source, run `codex plugin marketplace upgrade moct && codex plugin add moct@moct`. If you originally registered a local clone, update that clone and run `codex plugin add moct@moct` again.
 
 Review and trust both moct hooks when Codex prompts you. Start a new chat, then write:
 
@@ -47,6 +41,15 @@ $moct:moct Create a prompt for …
 ```
 
 Natural-language requests such as “Create a prompt for …” can also activate the skill. The bundled `install.command` provides a macOS installer.
+
+### DeepSeek Harness and Kimi Code
+
+Clone the repository first and run the installer for your client from its directory.
+
+```bash
+git clone https://github.com/smakdenis/moct.git
+cd moct
+```
 
 ### DeepSeek Harness
 
@@ -96,7 +99,7 @@ The profile stores only the short text explicitly approved for saving. Its conte
 
 ## Practical limits
 
-Model selection is manual. In Codex, a trusted hook can block a recognized continuation in the author's model before another model turn begins. The guard depends on a saved marker in the same chat, recognized wording, and a verified model ID. It expires after seven days, and an unrelated message clears it. When writing is unavailable or hooks are skipped, check the selector yourself.
+Model selection is manual. The trusted Codex hooks can check the selected model before a recognized continuation. A staged handoff uses the recommended model ID when it is available and allows the same model to run consecutive stages. The marker applies to the same chat and expires after seven days. The stage plan and results stay in the conversation or workspace. Check the selector yourself if Codex cannot run the hooks.
 
 A trusted Codex hook can request one correction when an ordinary handoff is missing or the copyable block falls below the default floor. Harness and Kimi apply the same depth and handoff instructions through the authoring model. Generation quality and instruction following vary by model. Unknown account pricing is reported as unknown.
 

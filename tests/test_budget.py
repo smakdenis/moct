@@ -128,3 +128,59 @@ class PreflightTests(unittest.TestCase):
         self.assertNotIn("decision", self.event("Сделай промпт"))
         self.profile.unlink()
         self.assertNotIn("decision", self.event("Сделай промпт"))
+
+
+class StagedHandoffTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.data = Path(tmp.name)
+
+    def send(self, prompt, model):
+        return trigger.hook({"hook_event_name": "UserPromptSubmit", "model": model,
+                             "session_id": "test-stage", "prompt": prompt}, self.data)
+
+    def stop(self, message):
+        return trigger.hook({"hook_event_name": "Stop", "session_id": "test-stage",
+                             "last_assistant_message": message}, self.data)
+
+    def plan(self, status="moct: next budget-a"):
+        self.send("Сделай промпт до 500 знаков", "author")
+        return self.stop(
+            "~~~\nСобери таблицу из скана и проверь итог.\n~~~\n"
+            f"Выбери модель и напиши «продолжай».\n{status}"
+        )
+
+    def test_three_stages_check_switch_and_allow_reuse(self):
+        self.assertEqual(self.plan(), {})
+        self.assertEqual(self.send("Продолжай", "other")["decision"], "block")
+        self.assertIn("only the authorized stage", self.send("Продолжай", "budget-a")
+                      ["hookSpecificOutput"]["additionalContext"])
+        self.assertEqual(self.stop("Скан разобран. Далее таблица.\nmoct: next budget-a"), {})
+        self.assertNotIn("decision", self.send("Продолжай", "budget-a"))
+        self.assertEqual(self.stop("Таблица готова. Режим проверки — budget-b.\nmoct: next budget-b"), {})
+        self.assertEqual(self.send("Продолжай", "budget-a")["decision"], "block")
+        self.assertNotIn("decision", self.send("Продолжай", "budget-b"))
+        self.assertEqual(self.stop("Суммы сверены, результат готов.\nmoct: done"), {})
+        self.assertEqual(list((self.data / "handoffs").iterdir()), [])
+
+    def test_missing_input_preserves_stage_and_ignores_intervening_discussion(self):
+        self.plan()
+        self.send("Продолжай", "budget-a")
+        self.stop("Нужен скан.\nmoct: blocked")
+        self.assertEqual(self.send("Как приложить исходный скан?", "budget-a"), {})
+        self.stop("Пояснение с цитатой\n> moct: done")
+        self.assertIn("only the authorized stage", self.send("Продолжай", "budget-a")
+                      ["hookSpecificOutput"]["additionalContext"])
+
+    def test_marker_in_copied_prompt_cannot_select_model(self):
+        self.plan("~~~\nmoct: next premium\n~~~")
+        self.assertEqual(self.send("Продолжай", "author")["decision"], "block")
+        result = self.send("Продолжай", "budget-a")["hookSpecificOutput"]["additionalContext"]
+        self.assertNotIn("only the authorized stage", result)
+
+    def test_manual_handoff_still_checks_personal_cost_guard(self):
+        (self.data / "confirm-models.txt").write_text("premium\n")
+        self.plan("moct: next manual")
+        self.assertEqual(self.send("Продолжай", "premium")["decision"], "block")
+        self.assertNotIn("decision", self.send("Продолжай", "budget-a"))

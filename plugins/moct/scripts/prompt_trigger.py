@@ -199,7 +199,7 @@ def _read_pending(path, now):
         return None
 
 
-def _write_pending(path, model, now, only_prompt, default_depth):
+def _write_pending(path, model, now, only_prompt, default_depth, **stage):
     if path is None:
         return False
     temp_name = None
@@ -210,7 +210,7 @@ def _write_pending(path, model, now, only_prompt, default_depth):
         fd, temp_name = tempfile.mkstemp(prefix=".handoff-", dir=path.parent)
         with os.fdopen(fd, "w", encoding="utf-8") as stream:
             json.dump({"version": 1, "author_model": model, "created_at": now,
-                       "only_prompt": only_prompt, "default_depth": default_depth}, stream)
+                       "only_prompt": only_prompt, "default_depth": default_depth, **stage}, stream)
             stream.write("\n")
         os.replace(temp_name, path)
         return True
@@ -278,6 +278,19 @@ def review_answer(pending, message, resumed=False):
         "задай один уточняющий вопрос. Это единственная проверка.")}
 
 
+def stage_status(message):
+    # The receipt is visible prose at the end of the answer, never part of a quoted brief.
+    last_line = message.rstrip().rsplit("\n", 1)[-1].strip()
+    prose, _ = markdown_parts(message)
+    if not prose.strip() or prose.rstrip().rsplit("\n", 1)[-1].strip() != last_line:
+        return None
+    if last_line in ("moct: done", "moct: blocked", "moct: next manual"):
+        return last_line.removeprefix("moct: ")
+    prefix = "moct: next "
+    if last_line.startswith(prefix) and MODEL_ID.fullmatch(last_line[len(prefix):]):
+        return last_line
+
+
 def hook(payload, data_dir=None, now=None):
     if not isinstance(payload, dict):
         return {}
@@ -288,19 +301,43 @@ def hook(payload, data_dir=None, now=None):
     pending = _read_pending(path, stamp)
     if event == "Stop":
         message = payload.get("last_assistant_message")
+        reviewed = False
+        if pending is None and path is not None:
+            pending = _read_pending(path.with_suffix(".reviewed"), stamp)
+            reviewed = True
         if not pending or not isinstance(message, str) or not message.strip():
+            return {}
+        phase = pending.get("phase")
+        status = stage_status(message)
+        if phase in ("ready", "blocked"):
+            return {}
+        if phase == "running":
+            if status == "done":
+                _clear_pending(path)
+            elif status:
+                expected = status.removeprefix("moct: next ") if status.startswith("moct: next ") else None
+                _write_pending(path, pending["author_model"], stamp, False, False,
+                               phase="blocked" if status == "blocked" else "ready",
+                               expected_model=expected)
             return {}
         if payload.get("stop_hook_active") and "default_depth" not in pending:
             return {}  # A pre-upgrade marker has no record of who requested a retry.
         correction = review_answer(pending, message, resumed=bool(payload.get("stop_hook_active")))
-        if correction:
-            # Another hook can resume the turn after a good answer. Consume only moct's
-            # own retry, atomically. Keep the same marker for the later model-switch check.
+        if correction and not reviewed:
+            # Atomically consume only moct's own retry; keep the marker for the next turn.
             try:
                 os.replace(path, path.with_suffix(".reviewed"))
             except OSError:
                 return {}
-        return correction
+            return correction
+        if (not correction and not pending.get("only_prompt") and status
+                and (status.startswith("moct: next ") or status == "next manual")
+                and has_handoff(markdown_parts(message)[0])):
+            expected = status.removeprefix("moct: next ") if status.startswith("moct: next ") else None
+            if _write_pending(path, pending["author_model"], stamp, False, False,
+                              phase="ready", expected_model=expected):
+                path.with_suffix(".reviewed").unlink(missing_ok=True)
+        return {}
     if event != "UserPromptSubmit":
         return {}
     if pending is None and path is not None:
@@ -333,6 +370,26 @@ def hook(payload, data_dir=None, now=None):
                                         bool(ONLY_PROMPT.search(text)), not CUSTOM_LENGTH.search(text))
     elif continuation and pending:
         override = approved or bool(OVERRIDE.search(request_text(prompt)))
+        phase = pending.get("phase")
+        expected = pending.get("expected_model")
+        if phase:
+            if (not override and phase == "ready" and isinstance(expected, str)
+                    and MODEL_ID.fullmatch(expected) and active_model != expected):
+                return {"decision": "block", "reason": (
+                    f"moct: для следующего этапа рекомендована модель {expected}. "
+                    "Выберите её и напишите «продолжай». Если вы сознательно выбрали другую, "
+                    "напишите «продолжай в текущей модели».")}
+            if can_write:
+                guard_recorded = _write_pending(path, active_model, stamp, False, False, phase="running")
+            context = (
+                f"moct: Read {SKILL} and the staged execution instructions in references/moct.md. "
+                f"Current Codex model: {active_model}. Stage tracking: {'active' if guard_recorded else 'unavailable'}. "
+                "Recover the plan and latest verified checkpoint. Run only the authorized stage, "
+                "verify it, recommend the cheapest capable model for the next stage and stop. "
+                "Finish with its moct status line; report missing prerequisites or completion as appropriate. "
+                "Respect the user's latest instructions and output format."
+            )
+            return {"hookSpecificOutput": {"hookEventName": "UserPromptSubmit", "additionalContext": context}}
         if not override and (active_model == "unknown" or pending["author_model"] == "unknown"):
             return {"decision": "block", "reason": (
                 "moct: не удалось проверить модель чата. Переключите чат на "
@@ -347,8 +404,12 @@ def hook(payload, data_dir=None, now=None):
         if can_write:
             _clear_pending(path)
     elif not authoring and not continuation:
-        if pending and can_write:
+        if pending and can_write and not pending.get("phase"):
             _clear_pending(path)
+        # A question between steps should preserve the handoff. If an ordinary turn
+        # follows an unfinished execution, its final answer cannot change the route.
+        elif can_write and pending and pending.get("phase") == "running":
+            _write_pending(path, pending["author_model"], stamp, False, False, phase="blocked")
         return {}
 
     if not authoring and not continuation:
@@ -367,7 +428,7 @@ def hook(payload, data_dir=None, now=None):
         "Include task-specific decisions, steps, worked examples and acceptance checks. "
         "Respect explicit prompt size limits; a short target artifact still needs a detailed prompt. "
         "In the final answer give the block, recommend the cheapest capable executor on comparable terms (disclose unknown cost), ask to switch and say "
-        "continue or paste the block in a new chat, then stop. For prompt-only, omit the advice. "
+        "continue or paste the block in a new chat, then stop. Follow the skill for stage handoffs. "
         "If a hook resumes this authoring turn, repeat the full block and its advice in the LAST answer. "
         "On continuation after such a handoff use the existing prompt and check the model; "
         "do not silently keep executing on the author model. Honor explicit overrides and formats."
