@@ -53,6 +53,45 @@ class RuntimeChecks(unittest.TestCase):
         return self.activity(dict(type="SubAgentActivity", kind=kind, agent_path="/root/cash",
                                   agent_thread_id="worker", model=model), when)
 
+    def test_selected_astra_supervises_while_new_premium_workers_remain_protected(self):
+        profile = self.folder / "confirm-models.txt"
+        profile.write_text("supervisor gpt-*-astra", encoding="utf-8")
+        reply = self.event("UserPromptSubmit", prompt="Мост, закончи кассовый расчёт", model="gpt-6.2-astra")
+        context = reply["hookSpecificOutput"]["additionalContext"]
+        self.assertIn("Guard recorded: yes", context)
+        self.assertIn("Act as the supervisor", context)
+        self.assertIn("before delegating", context)
+        self.assertIn("Luna for bounded routine work, Sol for demanding implementation", context)
+        self.assertIn("--receipt", context)
+        self.assertEqual(self.route(model="gpt-6-luna", name="extract"), {})
+        self.assertEqual(self.route(model="gpt-6.2-sol", name="implement"), {})
+        self.assertIn("deny", str(self.route()))
+        authored = self.event("UserPromptSubmit", prompt="Сделай промпт для кассы", model="gpt-6.2-astra")
+        self.assertNotEqual(authored.get("decision"), "block")
+
+    def test_supervisor_preference_respects_bare_blocks_and_retains_guarded_fallback(self):
+        profile = self.folder / "confirm-models.txt"
+        for policy in ("supervisor gpt-*-astra\ngpt-6.2-astra", "gpt-*-astra\nsupervisor gpt-*-astra"):
+            profile.write_text(policy, encoding="utf-8")
+            self.assertEqual(self.event("UserPromptSubmit", prompt="Мост, закончи кассу",
+                                        model="gpt-6.2-astra")["decision"], "block")
+        profile.write_text("supervisor gpt-*-astra\nafter-sol gpt-*-astra", encoding="utf-8")
+        self.assertEqual(trigger.model_preference(self.folder, "gpt-6.2-astra", coordinator=True), "open")
+        self.assertEqual(trigger.model_preference(self.folder, "gpt-6.2-astra"), "after-sol")
+        self.event("UserPromptSubmit", prompt="Мост, закончи кассу")
+        self.write([self.run_check(10), self.sol("started", 20, "gpt-6.2-sol"),
+                    self.sol("completed", 30), self.run_check(40)])
+        self.assertEqual(self.route(), {})
+        self.assertIn("deny", str(self.route()))
+
+    def test_after_sol_alone_keeps_selected_coordinator_protected(self):
+        (self.folder / "confirm-models.txt").write_text("after-sol gpt-*-astra", encoding="utf-8")
+        self.assertEqual(self.event("UserPromptSubmit", prompt="Мост, закончи кассу",
+                                    model="gpt-6.2-astra")["decision"], "block")
+        reply = self.event("UserPromptSubmit", prompt="Мост, закончи кассу")
+        self.assertIn("Default to a direct pass", str(reply))
+        self.assertNotIn("Act as the supervisor", str(reply))
+
     def test_premium_requires_same_failed_check_after_a_finished_sol_on_the_same_stage(self):
         self.event("UserPromptSubmit", prompt="Мост, закончи кассовый расчёт")
         started = self.sol("started", 20, "gpt-6.2-sol")

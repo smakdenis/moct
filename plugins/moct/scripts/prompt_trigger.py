@@ -232,7 +232,7 @@ def is_auto_request(prompt):
     return True
 
 
-def model_preference(data_dir, model):
+def model_preference(data_dir, model, *, coordinator=False):
     if not data_dir:
         return "open"
     file = Path(data_dir) / "confirm-models.txt"
@@ -247,22 +247,24 @@ def model_preference(data_dir, model):
         return "confirm"
     if len(raw) > 4096:
         return "confirm"
-    result = "open"
+    roles = set()
     for line in raw.splitlines():
         if not line.strip():
             continue
-        rule = re.fullmatch(r"(after-sol )?([a-zA-Z0-9*/._-]{1,100})", line.strip())
+        rule = re.fullmatch(r"(after-sol |supervisor )?([a-zA-Z0-9*/._-]{1,100})", line.strip())
         if not rule or model == "unknown":
             return "confirm"
         if fnmatchcase(model, rule[2]):
             if not rule[1] or not runtime_checks.model_family(model, "astra"):
                 return "confirm"
-            result = "after-sol"
-    return result
+            roles.add(rule[1].strip())
+    if not roles or (coordinator and "supervisor" in roles):
+        return "open"
+    return "after-sol" if "after-sol" in roles else "confirm"
 
 
-def needs_model_confirmation(data_dir, model):
-    return model_preference(data_dir, model) != "open"
+def needs_model_confirmation(data_dir, model, *, coordinator=False):
+    return model_preference(data_dir, model, coordinator=coordinator) != "open"
 
 
 def read_only_request(prompt):
@@ -486,7 +488,7 @@ def route(payload, data_dir=None, now=None):
 
     approved = False
     manual_handoff = continuation and pending and pending.get("phase") != "auto"
-    if (auto or authoring or manual_handoff) and needs_model_confirmation(state_dir, active_model):
+    if (auto or authoring or manual_handoff) and needs_model_confirmation(state_dir, active_model, coordinator=True):
         first_line = prompt.strip().splitlines()[0].strip().casefold()
         approved = first_line in MODEL_APPROVAL
         direct_continue = not (authoring or auto) and first_line.rstrip(".!") in (
@@ -520,6 +522,24 @@ def route(payload, data_dir=None, now=None):
             f"follow {SKILL.parent / 'references/automatic.md'} only with Guard recorded: yes. "
             "Otherwise use a manual handoff when delegation is needed."
         )
+        if runtime_checks.model_family(active_model, "astra"):
+            context = (
+                f"moct: selected automatic execution. Coordinator: {active_model}. "
+                f"Guard recorded: {'yes' if recorded else 'no'}. "
+                "Act as the supervisor. Establish the decisions and acceptance checks before delegating. "
+                "Choose the cheapest capable executor for each substantial stage upfront: "
+                "Luna for bounded routine work, Sol for demanding implementation. "
+                "Keep architecture, ambiguous judgments and failed repairs in this selected Astra chat. "
+                "Do not wait for Luna to declare itself incapable. "
+                "Group adjacent work for the same executor into one stage with only its inputs, fixed decisions, output and check. "
+                "Use the available host model IDs and explicit model, fork_turns=none, no custom agent type. "
+                "Workers return an artifact and short evidence to the supervisor for routing. "
+                "Wait for completion, batch local checks, and reuse or promote only the failed stage. "
+                "Skip extra planners, model probes, polling loops and extra Astra workers. "
+                "For a tiny task, finish directly when delegation would cost more. "
+                "Count this Astra coordinator and every worker in the final receipt. "
+                "Delegate only with Guard recorded: yes. Otherwise use a manual handoff."
+            )
         return {"hookSpecificOutput": {"hookEventName": "UserPromptSubmit", "additionalContext": context}}
 
     if pending and pending.get("phase") == "auto":

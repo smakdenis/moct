@@ -2,7 +2,7 @@
 
 **Write a detailed brief once. Give each executor the decisions, inputs and checks its stage needs.**
 
-moct 2.2 helps economical models deliver work in Codex, DeepSeek Harness and Kimi Code. A short job stays with one model. For complex work, a coordinator can divide the task at a change of capability or a useful checkpoint, select an affordable capable executor, and verify its output before the next stage. Codex can dispatch native agents where the client permits it. Harness and Kimi use manual handoffs.
+moct 2.3 lets a capable supervisor assign work to economical executors in Codex, DeepSeek Harness and Kimi Code. A short job stays with one model. For complex work, a coordinator can divide the task at a change of capability or a useful checkpoint, select an affordable capable executor, and verify its output before the next stage. Codex can dispatch native agents where the client permits it. Harness and Kimi use manual handoffs.
 
 ## Install on Mac or Windows
 
@@ -14,7 +14,9 @@ To keep GitHub as your update source, or install into **DeepSeek Harness** or **
 
 ## How the team works
 
-In 2.0.1 a bounded task stays with the chat model by default. It can read a named input, produce several output formats and check them in one tool call. Catalog searches and agent setup are reserved for tasks that need a worker. For a qualified direct route, missing estimates favor one pass. The chat model still consumes its own allowance.
+Start a Codex chat on **Astra** when you want a supervisor. Astra defines the goal and checks, assigns routine stages to Luna and demanding implementation to Sol, and handles consequential decisions and unresolved repairs itself. It chooses the executor before implementation and reviews the result. Combine adjacent tasks for the same executor and send only the relevant inputs to reduce repeated context and coordination. The selected chat remains on Astra and consumes its allowance for each supervisor response.
+
+For a short task, staying in the selected model can cost less than preparing a separate worker. If you start a chat on Luna, bounded work still stays there with the existing Sol fallback. Neither route guarantees lower usage. Compare completed runs on the same task and checks.
 
 Automatic delegation requires a positive guard signal from the current turn. Run `python3 tools/check_hooks.py` from your workspace using the script from the extracted package (on Windows use `py -3`). It reads the effective Codex state. If a handler is modified, review the current package in `/hooks` and check again. To audit actual workers, keep a non-ephemeral Codex session and inspect host child threads and their model metadata. Use `python3 tools/inspect_run.py THREAD_ID` on a saved local Codex CLI run to read the coordinator and linked workers, actual model IDs, completion events and recorded tokens. The diagnostic uses the local Codex state schema and exits with an error on missing evidence.
 
@@ -58,7 +60,9 @@ Mention moct with your task, for example `@moct continue from the current stage`
 
 Automatic routing uses the native Codex agent tool when it supports explicit model selection. When this is unavailable, moct provides a manual handoff. DeepSeek Harness and Kimi Code use manual handoff. [Codex subagents](https://learn.chatgpt.com/docs/agent-configuration/subagents)
 
-A bare model pattern in `confirm-models.txt` always requires confirmation. To allow Astra for one failed Sol stage while keeping Astra coordination protected, use `after-sol gpt-*-astra` in place of `gpt-*-astra`. Other matching bare patterns still take precedence. Select **GPT-6 Luna** in the Codex chat for economical coordination. Start with acceptance checks and do the work in that chat. Sol can handle one focused stage when a required capability is missing or a consequential check still fails after a local correction. After Sol finishes, the coordinator repeats the same standalone acceptance command. After a repeated failure, the local preflight reads the current turn’s actual Sol and check events. Its approval permits one Astra worker for that stage. A passing result keeps Astra idle. Total token use depends on the work, the context sent to each executor, and the number of calls.
+A bare model pattern in `confirm-models.txt` always requires confirmation. Use `supervisor gpt-*-astra` to permit your selected Astra coordinator and prompt author while requiring confirmation for new Astra workers. An existing bare matching pattern still takes precedence. The optional `after-sol gpt-*-astra` rule permits one verified Sol-to-Astra worker fallback in economical chats. These preferences can coexist.
+
+An Astra supervisor can assign an implementation stage directly to Sol and a routine stage to Luna. It keeps difficult judgments and final review in the selected chat. When a stage fails its check, it can reuse the executor with a focused correction, move that stage from Luna to Sol, or handle the unresolved work itself. Subsequent routine stages return to an economical executor. On a chat started on Luna, the original same-check Sol-to-Astra fallback remains available. Total token use includes the supervisor, every executor, repeated inputs, verification and retries.
 
 ## Install
 

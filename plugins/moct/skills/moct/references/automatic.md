@@ -4,9 +4,19 @@ A task addressed to moct (including “Мост, …”) selects this workflow. 
 
 Use the current turn’s UserPromptSubmit hook context to establish guard coverage. A successful child turn with a matching parent and model, or a host tool completion identifying the worker, is evidence of execution. A generated routing note or proposed tool arguments alone are insufficient. Where the host already supplies its available models and capability descriptions, reuse them. Avoid shell catalog calls solely to duplicate that information. An explicitly requested economical agent may use the host’s affordable label when rates are unavailable. Disclose that the minimum price is unknown.
 
-### Luna-first execution in Codex
+### Astra supervision in Codex
 
-Start an economical run with GPT-6 Luna selected in the chat. The selected model coordinates. A coordinator starts by defining observable checks, then does routine work directly. For tabular or coding work, verify output field types, calculations and agreement across artifacts with local assertions. When feasible, combine input loading, generation and checks in one tool call. Use accepted evidence when preparing the final answer.
+Select Astra in the chat to use it as the supervisor. The selected model sets the goal, binding decisions and acceptance criteria, chooses the executor for each substantial stage and reviews the result. The host keeps this chat on the selected model. Workers use their explicitly selected models. Both the supervisor and every worker consume tokens and belong in the final receipt.
+
+Choose the executor before implementation. Luna fits routine transformations with fixed rules and reproducible checks. Sol fits demanding implementation or a difficult repair. Keep architecture and ambiguous judgments in the existing Astra chat. Difficulty, consequences of an error, input modalities and tool access determine eligibility. Use existing acceptance tests and independent calculations when available. For qualitative work, Astra reviews the output against the user's brief. A worker's confidence is insufficient evidence of success. Keep accepted outputs, promote only an unresolved stage when necessary, then assign routine follow-up work to an economical executor again.
+
+Send each executor only the goal, fixed decisions, relevant inputs, required artifact and check. Combine adjacent tasks on the same model. Wait for actual completion and check the artifact locally. Return short follow-ups to an existing executor when its retained context helps. Avoid separate scouting and review agents unless there is a specific need, repeated plan narration, frequent polling and extra Astra workers. A tiny task can be cheaper to finish in the selected chat. Minimize supervisor calls by bundling input inspection, dispatches when independent, local acceptance checks and the usage report. Savings require a matched completed run.
+
+For an existing personal confirmation list, `supervisor gpt-*-astra` permits Astra as the selected coordinator and prompt author. It requires confirmation for a new Astra worker. To retain a guarded Sol-to-Astra worker fallback for chats started on an economical model, also add `after-sol gpt-*-astra`. A matching bare pattern still requires confirmation. Preferences apply only in the supported client and do not change provider access or the selected chat model.
+
+### Execution in an economical chat
+
+If the user selected an economical model such as GPT-6 Luna, the selected model coordinates. Start by defining observable checks, then do routine work directly. For tabular or coding work, verify output field types, calculations and agreement across artifacts with the source and local assertions. When feasible, combine input loading, generation and checks in one tool call. Use accepted evidence when preparing the final answer.
 
 Delegate only a bounded stage with a concrete reason. If a necessary capability is missing, or a focused correction still fails a consequential check, send the smallest unresolved step to the lowest-cost permitted capable model. Use Sol for a reasoning or coding gap when an economical first pass cannot meet the check. Pass the failing example, expected result and relevant input only. Verify the proposed repair locally before accepting it. Missing data, permission or a user decision calls for that prerequisite.
 

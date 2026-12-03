@@ -1,3 +1,9 @@
+# moct 2.3.0 verification
+
+This version adds a selected Astra supervisor. The hook supplies stage selection before implementation, compact worker inputs, grouped work, local acceptance checks and use of the existing supervisor for difficult judgments. The optional `supervisor` confirmation rule permits the selected coordinator and prompt author. New Astra workers retain confirmation unless a separate guarded fallback rule applies. A matching bare pattern still requires confirmation. Existing `after-sol` preferences keep their original meaning.
+
+The Python suite passed 96 tests, including the selected-supervisor path, cheaper worker dispatch, premium worker protection, bare-pattern precedence and the existing verified Sol fallback. The live measurements below belong to version 2.2.1. Token savings and result quality for the new supervisor workflow require a new matched live experiment.
+
 # moct 2.2.1 verification
 
 ## The same cash-drawer task with and without moct
