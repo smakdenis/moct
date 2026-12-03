@@ -1,7 +1,7 @@
 {
   "name": "moct",
-  "version": "1.6.0",
-  "description": "Создаёт подробный промпт, делит сложную работу на проверяемые этапы и рекомендует самого дешёвого подходящего исполнителя для каждого из них. / Writes a detailed brief, splits complex work into verifiable stages, and recommends the lowest-cost capable model for each stage.",
+  "version": "1.7.0",
+  "description": "Создаёт подробные промпты, подбирает экономичных исполнителей и может автоматически передавать этапы между моделями в Codex. / Writes detailed briefs, recommends low-cost capable models, and supports automatic staged execution in Codex.",
   "skills": "./skills/",
   "hooks": "./hooks/hooks.json",
   "interface": {

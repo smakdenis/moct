@@ -338,7 +338,7 @@ class PackageTests(unittest.TestCase):
         self.assertEqual(entry["name"], manifest["name"])
         self.assertTrue((PLUGIN / manifest["skills"]).is_dir())
         hooks = json.loads((PLUGIN / manifest["hooks"]).read_text())
-        self.assertEqual(set(hooks["hooks"]), {"UserPromptSubmit", "Stop"})
+        self.assertEqual(set(hooks["hooks"]), {"UserPromptSubmit", "PreToolUse", "Stop"})
 
     def test_no_placeholder_or_missing_local_reference_in_skill(self):
         skill = trigger.SKILL.read_text()

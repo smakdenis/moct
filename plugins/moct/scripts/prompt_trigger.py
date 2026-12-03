@@ -66,6 +66,12 @@ CONTINUE = re.compile(
     re.I,
 )
 MODEL_ID = re.compile(r"[a-zA-Z0-9][a-zA-Z0-9._/-]{0,79}\Z")
+AUTO_COMMAND = re.compile(
+    r"(?:moct:[ \t]*|\$moct:moct[ \t]+)(?:авто|auto)(?:[ \t]+[—–-][ \t]+.+)?",
+    re.I,
+)
+MODEL_APPROVAL = {"moct: разрешаю текущую модель", "moct: use current model"}
+SPAWN_TOOL = re.compile(r"(?:Agent|(?:.*[._])?spawn_agent)\Z")
 READ_ONLY = re.compile(
     r"(?:ничего\s+не\s+(?:записывай|сохраняй|меняй|изменяй)|"
     r"не\s+(?:записывай|сохраняй|меняй|изменяй)(?:\s+файлы)?|"
@@ -152,6 +158,16 @@ def is_prompt_request(prompt):
 
 def is_continuation(prompt):
     return bool(isinstance(prompt, str) and CONTINUE.search(request_text(prompt)))
+
+
+def is_auto_request(prompt):
+    if not isinstance(prompt, str):
+        return False
+    lines = prompt.strip().splitlines()
+    if lines and lines[0].strip().casefold() in MODEL_APPROVAL:
+        lines = lines[1:]
+    return bool(lines and AUTO_COMMAND.fullmatch(lines[0].strip())
+                and not ONLY_PROMPT.search(request_text(prompt)))
 
 
 def needs_model_confirmation(data_dir, model):
@@ -291,6 +307,28 @@ def stage_status(message):
         return last_line
 
 
+def guard_auto_spawn(payload, data_dir, pending):
+    turn_id = payload.get("turn_id")
+    tool = payload.get("tool_name")
+    if (not pending or pending.get("phase") != "auto" or not turn_id
+            or turn_id != pending.get("turn_id") or not isinstance(tool, str)
+            or not SPAWN_TOOL.fullmatch(tool)):
+        return {}
+
+    args = payload.get("tool_input")
+    args = args if isinstance(args, dict) else {}
+    model = args.get("model")
+    if (not isinstance(model, str) or not MODEL_ID.fullmatch(model) or model == "unknown"
+            or args.get("fork_turns") != "none" or args.get("agent_type")):
+        reason = "moct: for an automatic stage, pass the exact available model and fork_turns=none without a custom agent type."
+    elif needs_model_confirmation(data_dir, model):
+        reason = f"moct: модель {model} требует подтверждения. Выберите доступную незаблокированную модель или сообщите, для какого шага нужна эта модель."
+    else:
+        return {}
+    return {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
+                                   "permissionDecisionReason": reason}}
+
+
 def hook(payload, data_dir=None, now=None):
     if not isinstance(payload, dict):
         return {}
@@ -299,6 +337,8 @@ def hook(payload, data_dir=None, now=None):
     path = _state_path(state_dir, payload.get("session_id"))
     stamp = time.time() if now is None else now
     pending = _read_pending(path, stamp)
+    if event == "PreToolUse":
+        return guard_auto_spawn(payload, state_dir, pending)
     if event == "Stop":
         message = payload.get("last_assistant_message")
         reviewed = False
@@ -309,7 +349,7 @@ def hook(payload, data_dir=None, now=None):
             return {}
         phase = pending.get("phase")
         status = stage_status(message)
-        if phase in ("ready", "blocked"):
+        if phase in ("ready", "blocked", "auto"):
             return {}
         if phase == "running":
             if status == "done":
@@ -343,7 +383,8 @@ def hook(payload, data_dir=None, now=None):
     if pending is None and path is not None:
         pending = _read_pending(path.with_suffix(".reviewed"), stamp)
     prompt = payload.get("prompt")
-    authoring = is_prompt_request(prompt)
+    auto = is_auto_request(prompt)
+    authoring = not auto and is_prompt_request(prompt)
     continuation = is_continuation(prompt)
     model = payload.get("model")
     active_model = model if isinstance(model, str) and MODEL_ID.fullmatch(model) else "unknown"
@@ -351,10 +392,11 @@ def hook(payload, data_dir=None, now=None):
         isinstance(prompt, str) and READ_ONLY.search(prompt))
 
     approved = False
-    if (authoring or (continuation and pending)) and needs_model_confirmation(state_dir, active_model):
+    manual_handoff = continuation and pending and pending.get("phase") != "auto"
+    if (auto or authoring or manual_handoff) and needs_model_confirmation(state_dir, active_model):
         first_line = prompt.strip().splitlines()[0].strip().casefold()
-        approved = first_line in ("moct: разрешаю текущую модель", "moct: use current model")
-        direct_continue = not authoring and first_line.rstrip(".!") in (
+        approved = first_line in MODEL_APPROVAL
+        direct_continue = not (authoring or auto) and first_line.rstrip(".!") in (
             "продолжай в текущей модели", "continue in the current model")
         if not (approved or direct_continue):
             return {"decision": "block", "reason": (
@@ -362,6 +404,28 @@ def hook(payload, data_dir=None, now=None):
                 "Выберите бюджетную модель и повторите запрос. Для одного хода в текущей модели "
                 "повторите запрос, добавив отдельную первую строку «moct: разрешаю текущую модель». "
                 "For a one-turn override, start with the line ‘moct: use current model’.")}
+
+    if auto:
+        turn_id = payload.get("turn_id")
+        recorded = False
+        if can_write:
+            _clear_pending(path)
+            if isinstance(turn_id, str) and 1 <= len(turn_id) <= 200:
+                recorded = _write_pending(path, active_model, stamp, False, False,
+                                          phase="auto", turn_id=turn_id)
+        context = (
+            f"moct: the user selected automatic execution. Read {SKILL.parent / 'references/automatic.md'}. "
+            f"Coordinator model reported by Codex: {active_model}. "
+            f"Automatic turn recorded for the model confirmation hook: {'yes' if recorded else 'no'}. "
+            "Use exact native same-provider model routes where available. Continue through checked stages in "
+            "this turn, honoring permission mode and the user's scope. Do not review the final answer as a prompt."
+        )
+        return {"hookSpecificOutput": {"hookEventName": "UserPromptSubmit", "additionalContext": context}}
+
+    if pending and pending.get("phase") == "auto":
+        if can_write and pending.get("turn_id") != payload.get("turn_id"):
+            _clear_pending(path)
+        pending = None
 
     guard_recorded = False
     if authoring and can_write:

@@ -184,3 +184,69 @@ class StagedHandoffTests(unittest.TestCase):
         self.plan("moct: next manual")
         self.assertEqual(self.send("Продолжай", "premium")["decision"], "block")
         self.assertNotIn("decision", self.send("Продолжай", "budget-a"))
+
+
+class AutomaticExecutionTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.data = Path(tmp.name)
+        (self.data / "confirm-models.txt").write_text("premium-*\n")
+        self.base = {"session_id": "auto-test", "turn_id": "one-turn", "model": "budget-a"}
+
+    def send(self, prompt, **changes):
+        return trigger.hook({**self.base, "hook_event_name": "UserPromptSubmit",
+                             "prompt": prompt, **changes}, self.data)
+
+    def spawn(self, model, **changes):
+        return trigger.hook({**self.base, "hook_event_name": "PreToolUse", "tool_name": "spawn_agent",
+                             "tool_input": {"model": model, "fork_turns": "none"}, **changes}, self.data)
+
+    def test_auto_stages_allow_different_models_and_complete_without_prompt_retry(self):
+        self.send("Сделай промпт для отчёта")
+        self.send("moct: авто — Подготовь отчёт из трёх этапов")
+        self.assertEqual(self.spawn("budget-a"), {})
+        self.assertEqual(self.spawn("budget-b", tool_name="agents.spawn_agent"), {})
+        result = trigger.hook({**self.base, "hook_event_name": "Stop",
+                               "last_assistant_message": "Отчёт собран, суммы проверены."}, self.data)
+        self.assertEqual(result, {})
+
+    def test_auto_launch_rejects_protected_model_and_inherited_route(self):
+        self.send("$moct:moct auto\nBuild the report.")
+        cases = [
+            self.spawn("premium-max"),
+            self.spawn(None),
+            self.spawn("budget-a", tool_input={"model": "budget-a", "fork_turns": "all"}),
+            self.spawn("budget-a", tool_input={"model": "budget-a", "fork_turns": "none",
+                                                "agent_type": "role-with-model-override"}),
+        ]
+        for result in cases:
+            self.assertEqual(result["hookSpecificOutput"]["permissionDecision"], "deny")
+        self.assertEqual(self.spawn("premium-max", turn_id="another-turn"), {})
+        self.assertEqual(self.spawn("premium-max", tool_name="apply_patch"), {})
+
+    def test_expensive_coordinator_requires_explicit_one_turn_approval(self):
+        work = "moct: авто — Продолжи с текущего этапа"
+        self.assertEqual(self.send(work, model="premium-max")["decision"], "block")
+        self.assertNotIn("decision", self.send("moct: разрешаю текущую модель\n" + work,
+                                               model="premium-max"))
+        self.assertEqual(self.spawn("premium-max")["hookSpecificOutput"]["permissionDecision"], "deny")
+        self.assertEqual(self.send(work, model="premium-max", turn_id="next-turn")["decision"], "block")
+
+    def test_quoted_command_or_prompt_only_request_cannot_enable_auto(self):
+        for prompt in (
+            "> moct: авто — пример\nЧто делает команда?",
+            "В инструкции написано: «moct: авто». Объясни.",
+            "$moct:moct авто\nСделай только промпт для отчёта.",
+        ):
+            with self.subTest(prompt=prompt):
+                reply = self.send(prompt)
+                self.assertNotIn("selected automatic execution", str(reply))
+                self.assertEqual(self.spawn("premium-max"), {})
+
+    def test_same_turn_steering_keeps_protection_new_turn_releases_it(self):
+        self.send("moct: авто — Подготовь отчёт")
+        self.send("Используй второе вложение.")
+        self.assertEqual(self.spawn("premium-max")["hookSpecificOutput"]["permissionDecision"], "deny")
+        self.send("Сделай промпт для другой задачи", turn_id="another-turn")
+        self.assertEqual(self.spawn("premium-max", turn_id="another-turn"), {})

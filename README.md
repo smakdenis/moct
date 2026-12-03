@@ -22,6 +22,18 @@ The author keeps one creative direction and gives the executor exact details to 
 
 In Codex, the trusted hook can also catch an expensive author before a recognized prompt request or handoff continuation reaches the model. List one model ID or wildcard per line in `confirm-models.txt` under the plugin data directory (normally `~/.codex/plugins/data/moct-moct/`). For example, `gpt-*-astra` is a personal confirmation preference. Switch and resend, or put **moct: use current model** on its own first line to allow one turn. Harness and Kimi users select the author before sending.
 
+## Automatic execution in Codex
+
+```text
+moct: auto — Define the report format, transform the input data, and verify the totals.
+```
+
+For work already in progress, write `moct: auto — continue from the current stage`. The chat model coordinates. Codex launches suitably priced executors on the selected models, and moct verifies each stage before proceeding. It pauses for missing inputs, necessary approval, or an unavailable route. A request to create a prompt still uses manual handoff.
+
+Automatic routing uses the native Codex agent tool when it supports explicit model selection. When this is unavailable, moct provides a manual handoff. DeepSeek Harness and Kimi Code use manual handoff. [Codex subagents](https://learn.chatgpt.com/docs/agent-configuration/subagents)
+
+Trusted hooks check the chat model before launch and exclude automatic executors listed in your `confirm-models.txt`. Choose an economical chat model to save on coordination. Total token use depends on the work, the context sent to each executor, and the number of calls.
+
 ## Install
 
 ### Codex
@@ -34,7 +46,7 @@ codex plugin marketplace add https://github.com/smakdenis/moct.git && codex plug
 
 For future updates from this GitHub source, run `codex plugin marketplace upgrade moct && codex plugin add moct@moct`. If you originally registered a local clone, update that clone and run `codex plugin add moct@moct` again.
 
-Review and trust both moct hooks when Codex prompts you. Start a new chat, then write:
+Review the moct hooks for **UserPromptSubmit**, **PreToolUse**, and **Stop** when Codex prompts you and trust them to enable the automatic checks. Start a new chat, then write:
 
 ```text
 $moct:moct Create a prompt for …
@@ -116,7 +128,7 @@ The tests cover the copyable prompt's length, explicit limits, a final answer re
 
 ## Upgrade from most
 
-Install `moct@moct`, then disable the former `most@most` plugin in Codex so its hooks run once. Review both new moct hooks when prompted. In Harness and Kimi Code, move the previous `skills/most` bundle outside the skills directory after installing `skills/moct`.
+Install `moct@moct`, then disable the former `most@most` plugin in Codex so its hooks run once. Review the moct hooks when prompted. In Harness and Kimi Code, move the previous `skills/most` bundle outside the skills directory after installing `skills/moct`.
 
 On first use, the default lesson helper copies an existing `~/.most/lessons.sqlite3` profile to `~/.moct/lessons.sqlite3`. IDs are preserved and the old file stays available as a backup. An existing moct profile takes priority.
 

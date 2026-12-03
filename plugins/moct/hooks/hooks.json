@@ -1,5 +1,5 @@
 {
-  "description": "Recognizes prompt and continuation requests; stores a minimal per-chat model handoff marker. No network, transcript access, or model switching.",
+  "description": "Recognizes prompt, continuation, and automatic execution requests. Validates direct agent routes during automatic execution.",
   "hooks": {
     "UserPromptSubmit": [
       {
@@ -10,6 +10,19 @@
             "timeout": 5,
             "additionalContextLimit": 1400,
             "statusMessage": "Проверяю запрос на создание промпта"
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "^(Agent|([a-zA-Z0-9._]*[._])?spawn_agent)$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${PLUGIN_ROOT}/scripts/prompt_trigger.py\"",
+            "timeout": 5,
+            "statusMessage": "Проверяю модель исполнителя"
           }
         ]
       }
