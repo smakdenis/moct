@@ -1,3 +1,16 @@
+# moct 2.0.1 verification
+
+A paired live run on the same Mac used the same five-row stock CSV, Russian request, Sol 6.1 Medium coordinator, sandbox and required output files. Both sessions started with fresh working directories. All three moct hooks had modified trust status in both runs. The skill was available. These measurements cover the direct-execution change under those conditions.
+
+| Version | Models observed in Codex | Model responses | Total input + output tokens |
+| --- | --- | ---: | ---: |
+| 2.0.0 | Sol 6.1 Medium, Luna Low | 17 | 635,188 |
+| 2.0.1 | Sol 6.1 Medium | 5 | 151,646 |
+
+Both JSON reports matched the signed West records, including numeric zero, an unknown count, a known sum of 12 and a null full total. Each run also produced the requested Markdown report and routing note. The observed reduction was 76.13% on this one task. Totals include cached input and all recorded worker responses, with each response counted once. Actual charges and performance across unrelated workloads were not measured.
+
+The audit used the native child-thread relationship, recorded model and effort, completed turn and per-response usage. Reproduce the audit on a persistent local run with `python3 tools/inspect_run.py THREAD_ID`.
+
 # moct 2.0.0 verification
 
 ## Measured token usage
