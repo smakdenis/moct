@@ -1,6 +1,6 @@
 # moct
 
-In 2.3.1 Astra handles one bounded implementation with an existing acceptance check directly by default. For separable work it considers worker startup and review before assigning a stage. The final receipt counts the supervisor and workers after the response.
+With Astra or Sol selected, the chat model supervises. Specify what a correct result must satisfy. Split work where different capabilities are needed and group adjacent work with the same executor. Treat an indivisible task as one stage. For each stage choose the least expensive available and permitted model capable of meeting the criteria. Delegate the whole stage when a cheaper model fits, including a short task with existing tests. Jump directly to a suitable higher tier when a lower one lacks a required capability. The supervisor implements only if it is itself the cheapest fit or the user asks it to. Send concise inputs, decisions and checks. Verify the artifact and escalate only unresolved work. Respect the user's model confirmation preferences. If automatic dispatch is unavailable, explain the manual handoff.
 
 **Write a detailed brief once. Give each executor the decisions, inputs and checks its stage needs.**
 
@@ -15,10 +15,6 @@ moct 2.3 lets a capable supervisor assign work to economical executors in Codex,
 To keep GitHub as your update source, or install into **DeepSeek Harness** or **Kimi Code**, double-click **install.command** on macOS or **Install-Windows.cmd** on Windows. The installer asks which client you use. For GitHub installs it finds the Codex CLI and Git, refreshes the source and checks the installed version. An old single-plugin home catalog can be backed up with your consent. If you have only the desktop app, the local folder option opens the install card. Download and open a fresh ZIP for future local-folder updates.
 
 ## How the team works
-
-Start a Codex chat on **Astra** when you want a supervisor. Astra defines the goal and checks, assigns routine stages to Luna and demanding implementation to Sol, and handles consequential decisions and unresolved repairs itself. It chooses the executor before implementation and reviews the result. Combine adjacent tasks for the same executor and send only the relevant inputs to reduce repeated context and coordination. The selected chat remains on Astra and consumes its allowance for each supervisor response.
-
-For a short task, staying in the selected model can cost less than preparing a separate worker. If you start a chat on Luna, bounded work still stays there with the existing Sol fallback. Neither route guarantees lower usage. Compare completed runs on the same task and checks.
 
 Automatic delegation requires a positive guard signal from the current turn. Run `python3 tools/check_hooks.py` from your workspace using the script from the extracted package (on Windows use `py -3`). It reads the effective Codex state. If a handler is modified, review the current package in `/hooks` and check again. To audit actual workers, keep a non-ephemeral Codex session and inspect host child threads and their model metadata. Use `python3 tools/inspect_run.py THREAD_ID` on a saved local Codex CLI run to read the coordinator and linked workers, actual model IDs, completion events and recorded tokens. The diagnostic uses the local Codex state schema and exits with an error on missing evidence.
 

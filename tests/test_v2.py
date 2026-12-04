@@ -32,6 +32,22 @@ class StageTests(unittest.TestCase):
                          {"id": "worker", "capabilities": ["text"], "cost": {"amount": 1, "unit": "credits"}}],
                      "stages": [stage("read"), stage("build", ["read"]), stage("verify", ["build"])]}
 
+    def test_supervisor_selects_per_stage_even_with_a_whole_task_option(self):
+        for coordinator in ("gpt-6.2-astra", "gpt-6.2-sol"):
+            self.plan["current"] = coordinator
+            self.plan["options"][0].update(id=coordinator, capabilities=["text", "judgment"])
+            whole = stage("whole")
+            whole["requires"] = ["judgment"]
+            first = stage("read")
+            second = stage("judge", ["read"])
+            second["requires"] = ["judgment"]
+            self.plan.update(direct=whole, stages=[first], accepted={})
+            self.assertEqual(next_wave(self.plan)["ready"][0]["model"], "worker")
+            self.plan["stages"] = [first, second]
+            self.assertEqual(next_wave(self.plan)["ready"][0]["model"], "worker")
+            self.plan["accepted"] = {"read": {"result": "counts", "evidence": "verified"}}
+            self.assertEqual(next_wave(self.plan)["ready"][0]["model"], coordinator)
+
     def test_scoped_delivery_and_acceptance(self):
         first, = next_wave(self.plan)["ready"]
         self.assertEqual((first["stage"], first["model"], first["route"]), ("read", "worker", "agent"))

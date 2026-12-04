@@ -263,6 +263,10 @@ def model_preference(data_dir, model, *, coordinator=False):
     return "after-sol" if "after-sol" in roles else "confirm"
 
 
+def is_supervisor(model):
+    return any(runtime_checks.model_family(model, family) for family in ("astra", "sol"))
+
+
 def needs_model_confirmation(data_dir, model, *, coordinator=False):
     return model_preference(data_dir, model, coordinator=coordinator) != "open"
 
@@ -522,19 +526,19 @@ def route(payload, data_dir=None, now=None):
             f"follow {SKILL.parent / 'references/automatic.md'} only with Guard recorded: yes. "
             "Otherwise use a manual handoff when delegation is needed."
         )
-        if runtime_checks.model_family(active_model, "astra"):
+        if is_supervisor(active_model):
             context = (
                 f"moct: selected automatic execution. Coordinator: {active_model}. "
                 f"Guard recorded: {'yes' if recorded else 'no'}. "
-                "Astra supervises. Default to one direct pass for one implementation with an existing acceptance "
-                "check. Batch the named input reads and initial check, implement, then verify once. "
-                "Skip moct guides, lessons, planner and catalog on this path. "
-                "Delegate only for an explicit worker request, a concrete capability gap, or separable work "
-                "whose avoided supervisor processing exceeds worker startup, context and review. "
-                "When the benefit is unclear, stay direct. Difficulty alone does not justify a worker. "
-                "For a justified stage choose the cheapest capable available model: Luna for routine bulk work, "
-                "Sol for demanding implementation. Keep major decisions here. Send only stage inputs and checks, "
-                "explicit model and fork_turns=none. Require Guard recorded: yes for delegation."
+                "Assess required quality before choosing executors. Split only where requirements differ; "
+                "an indivisible task is one whole stage. Assign each stage to the least expensive available "
+                "model able to meet its criteria, including a single small task. If a cheaper model fits, "
+                "dispatch it with explicit model and fork_turns=none. Keep execution here only if this chat "
+                "is the cheapest fit or the user requests it. Skip an unsuitable tier upfront. "
+                "Use the host catalog, group adjacent work, send only inputs and checks, verify the result, "
+                "and promote only a failed stage. Use objective checks or review against the brief. "
+                "If delegation is unavailable or a necessary model is protected, report the handoff. "
+                "Guard recorded: yes is required for dispatch. Honor the existing protected Astra fallback."
             )
         return {"hookSpecificOutput": {"hookEventName": "UserPromptSubmit", "additionalContext": context}}
 
@@ -628,7 +632,7 @@ def hook(payload, data_dir=None, now=None):
         prompt = payload.get("prompt") or ""
         language = "ru" if re.search("[А-Яа-яЁё]", prompt) else "en"
         inline = is_auto_request(prompt) and not runtime_checks.STRICT.search(prompt)
-        supervisor = inline and runtime_checks.model_family(payload.get("model"), "astra")
+        supervisor = inline and is_supervisor(payload.get("model"))
         mode = "inline" if inline and not supervisor else "event"
         receipt = None
         if payload.get("permission_mode") != "plan" and not read_only_request(prompt):

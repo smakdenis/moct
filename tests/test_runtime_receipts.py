@@ -53,13 +53,21 @@ class RuntimeChecks(unittest.TestCase):
         return self.activity(dict(type="SubAgentActivity", kind=kind, agent_path="/root/cash",
                                   agent_thread_id="worker", model=model), when)
 
+    def test_sol_supervises_and_can_delegate_an_indivisible_task(self):
+        reply = self.event("UserPromptSubmit", prompt="Мост, сверни эту таблицу", model="gpt-6.2-sol")
+        context = reply["hookSpecificOutput"]["additionalContext"]
+        self.assertIn("an indivisible task is one whole stage", context)
+        self.assertIn("moct-report/ru/event", context)
+        self.assertNotIn("Default to a direct pass", context)
+        self.assertEqual(self.route(model="gpt-6-luna", name="table"), {})
+
     def test_selected_astra_supervises_while_new_premium_workers_remain_protected(self):
         profile = self.folder / "confirm-models.txt"
         profile.write_text("supervisor gpt-*-astra", encoding="utf-8")
         reply = self.event("UserPromptSubmit", prompt="Мост, закончи кассовый расчёт", model="gpt-6.2-astra")
         context = reply["hookSpecificOutput"]["additionalContext"]
         self.assertIn("Guard recorded: yes", context)
-        self.assertIn("Default to one direct pass", context)
+        self.assertIn("including a single small task", context)
         self.assertIn("moct-report/ru/event", context)
         self.assertIn("Итог за весь ход", context)
         self.assertNotIn("--footer", context)

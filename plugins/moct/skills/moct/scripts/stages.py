@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Select the next feasible stage(s) and build self-contained, scoped handoffs."""
 import json
+import re
 import sys
 from graphlib import TopologicalSorter
 if __name__ == "__main__":
@@ -51,7 +52,10 @@ def next_wave(plan):
             if any(type(n) is not int or n <= 0 for n in (before, after)):
                 raise ValueError("estimates must be positive whole-run token counts")
             prefer_direct = after * 100 > before * 80
-        if direct is not None and prefer_direct:
+        # A supervising chat prices each declared stage independently. A one-stage
+        # plan still goes through choose(), so an indivisible job can go to a worker.
+        supervisor = re.search(r"(?:^|[/._-])(?:astra|sol)(?:$|[/._-])", plan.get("current") or "", re.I)
+        if direct is not None and prefer_direct and not (items and supervisor):
             decision = choose({"requires": direct["requires"], "options": direct.get("options", plan.get("options")),
                                "current": plan.get("current")})
             if decision["selected"]:
