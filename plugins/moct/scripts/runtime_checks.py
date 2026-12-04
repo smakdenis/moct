@@ -10,7 +10,7 @@ import sqlite3
 import tempfile
 import time
 
-from inspect_run import footer, inspect, local_database, model_shares, receipt_file
+from inspect_run import footer, inspect, local_database, model_shares, receipt_file, receipt_link
 from paired_usage import matched_pair
 
 

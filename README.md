@@ -1,5 +1,7 @@
 # moct
 
+In 2.3.1 Astra handles one bounded implementation with an existing acceptance check directly by default. For separable work it considers worker startup and review before assigning a stage. The final receipt counts the supervisor and workers after the response.
+
 **Write a detailed brief once. Give each executor the decisions, inputs and checks its stage needs.**
 
 moct 2.3 lets a capable supervisor assign work to economical executors in Codex, DeepSeek Harness and Kimi Code. A short job stays with one model. For complex work, a coordinator can divide the task at a change of capability or a useful checkpoint, select an affordable capable executor, and verify its output before the next stage. Codex can dispatch native agents where the client permits it. Harness and Kimi use manual handoffs.

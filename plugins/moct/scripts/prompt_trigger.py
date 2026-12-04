@@ -526,19 +526,15 @@ def route(payload, data_dir=None, now=None):
             context = (
                 f"moct: selected automatic execution. Coordinator: {active_model}. "
                 f"Guard recorded: {'yes' if recorded else 'no'}. "
-                "Act as the supervisor. Establish the decisions and acceptance checks before delegating. "
-                "Choose the cheapest capable executor for each substantial stage upfront: "
-                "Luna for bounded routine work, Sol for demanding implementation. "
-                "Keep architecture, ambiguous judgments and failed repairs in this selected Astra chat. "
-                "Do not wait for Luna to declare itself incapable. "
-                "Group adjacent work for the same executor into one stage with only its inputs, fixed decisions, output and check. "
-                "Use the available host model IDs and explicit model, fork_turns=none, no custom agent type. "
-                "Workers return an artifact and short evidence to the supervisor for routing. "
-                "Wait for completion, batch local checks, and reuse or promote only the failed stage. "
-                "Skip extra planners, model probes, polling loops and extra Astra workers. "
-                "For a tiny task, finish directly when delegation would cost more. "
-                "Count this Astra coordinator and every worker in the final receipt. "
-                "Delegate only with Guard recorded: yes. Otherwise use a manual handoff."
+                "Astra supervises. Default to one direct pass for one implementation with an existing acceptance "
+                "check. Batch the named input reads and initial check, implement, then verify once. "
+                "Skip moct guides, lessons, planner and catalog on this path. "
+                "Delegate only for an explicit worker request, a concrete capability gap, or separable work "
+                "whose avoided supervisor processing exceeds worker startup, context and review. "
+                "When the benefit is unclear, stay direct. Difficulty alone does not justify a worker. "
+                "For a justified stage choose the cheapest capable available model: Luna for routine bulk work, "
+                "Sol for demanding implementation. Keep major decisions here. Send only stage inputs and checks, "
+                "explicit model and fork_turns=none. Require Guard recorded: yes for delegation."
             )
         return {"hookSpecificOutput": {"hookEventName": "UserPromptSubmit", "additionalContext": context}}
 
@@ -632,14 +628,19 @@ def hook(payload, data_dir=None, now=None):
         prompt = payload.get("prompt") or ""
         language = "ru" if re.search("[А-Яа-яЁё]", prompt) else "en"
         inline = is_auto_request(prompt) and not runtime_checks.STRICT.search(prompt)
-        mode = "inline" if inline else "event"
+        supervisor = inline and runtime_checks.model_family(payload.get("model"), "astra")
+        mode = "inline" if inline and not supervisor else "event"
         receipt = None
         if payload.get("permission_mode") != "plan" and not read_only_request(prompt):
             if _write_pending(marker, "moct", stamp, False, False, turn_id=turn, language=language, mode=mode):
                 receipt = runtime_checks.receipt_file(state_dir, payload["session_id"], turn)
         output = result["hookSpecificOutput"]
         output["additionalContext"] += f" moct-report/{language}/{mode}."
-        if inline:
+        if supervisor:
+            output["additionalContext"] += " The Stop hook reports final usage automatically."
+            if receipt:
+                output["additionalContext"] += " End with " + runtime_checks.receipt_link(receipt, language)
+        elif inline:
             reporter = SKILL.parent / "scripts" / "inspect_run.py"
             output["additionalContext"] += (
                 f' End the final response with the measured line from python3 -B "{reporter}" --footer --lang {language} '
